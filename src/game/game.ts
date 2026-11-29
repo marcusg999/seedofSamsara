@@ -43,6 +43,8 @@ export interface SceneSnapshot {
   readonly liveResources: DisposalCounts;
   /** The authored beat the scene is on, if it has a timeline. */
   readonly beat: { id: string; index: number; t: number; finished: boolean } | undefined;
+  /** The scene's own probe, if it has one. */
+  readonly probe: Readonly<Record<string, number>> | undefined;
   /**
    * The exits the scene is offering right now — a mounted control, or a timed
    * release it has scheduled. Separate from `exits`, which is only what the
@@ -241,6 +243,7 @@ export class Game {
       framesRendered: this.framesRendered,
       liveResources: this.tracker?.live ?? { geometries: 0, materials: 0, textures: 0, renderTargets: 0, other: 0 },
       beat: this.instance?.beat?.(),
+      probe: this.instance?.probe?.(),
       offered: this.offeredExits(),
     };
   }

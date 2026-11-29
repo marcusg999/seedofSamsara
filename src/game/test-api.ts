@@ -76,6 +76,8 @@ export interface TestApi {
   beat(): { id: string; index: number; t: number; finished: boolean } | undefined;
   /** Skip to the end of the current beat, so the gate can play a long vignette quickly. */
   advanceBeat(): void;
+  /** Whatever the current scene reports about itself beyond its beat. */
+  probe(): Readonly<Record<string, number>> | undefined;
   /** The caption currently on screen, or the empty string. */
   caption(): string;
   /** Audio state. Silent until the first user gesture. */
@@ -174,6 +176,7 @@ export function installTestApi(game: Game, errors: readonly GateError[]): void {
     ready: () => (game.snapshot()?.framesRendered ?? 0) > 0,
     slicePath: () => SLICE_PATH,
     beat: () => game.snapshot()?.beat,
+    probe: () => game.snapshot()?.probe,
     advanceBeat: () => {
       game.advanceBeat();
     },

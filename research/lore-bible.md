@@ -372,6 +372,19 @@ Recorded so that nothing invented is later mistaken for sourced.
    resolves towards a silhouette and lets it go — which keeps the original
    decision's substance intact.
 
+   *As built (`systems/phantoms.ts`, `scenes/dmt-phantoms.ts`):* every phantom
+   is one line drawing with two states — a turning icosahedron or a twisting
+   column of hexagons at rest, a figure when resolved — and the same strokes
+   carry it between them. The forms used are two of `L-DMT-04`'s three: the
+   small, rapid, attentive figure (tall and narrow, a crown of three points,
+   two bright eyes and no mouth, face or clothing that could be anyone, one
+   hand raised) and the serpentine one (a wedge head with two eyes, banded, its
+   diamond back the hexagon lattice it was a moment before). The insectoid form is not used. Order is depth: geometry first,
+   then serpent, then the small figure, in the room and again in hyperspace,
+   and in reverse on the way back. They are clearest at the edge of vision and
+   go back to geometry under a direct look — suggestion enforced by the
+   mechanic rather than only by restraint.
+
    *Decided, consciously, when `dmt.hyperspace` was built:* the entities in that
    scene are built from `L-DMT-03` alone, and are **not** Franchezzo's astral
    population. They are geometric rather than figurative, they share the

@@ -24,6 +24,7 @@ import { awareSolid, platonicArmature, sacredVeil } from '../systems/sacred-geom
 import { NOISE, setU } from '../systems/glsl';
 import { Overlay, type OverlayContent } from '../systems/overlay';
 import { recordUnlock } from '../systems/incarnation';
+import { hyperspacePhantoms, roomPhantoms } from './dmt-phantoms';
 
 /**
  * Vignette 7 and the thread it opens: `death.dmt`, `dmt.hyperspace`,
@@ -776,6 +777,8 @@ export const deathDmtScene: SceneDefinition = {
     forgetDecisions(context);
     const flat = buildFlat(context);
     context.scene.add(flat.group);
+    // Geometry, then the serpent, then the elf, each arriving deeper into the fold.
+    const phantoms = roomPhantoms(context, flat.anchors);
 
     const director = new Director(DMT_BEATS);
     director.onBeat((beat) => {
@@ -817,6 +820,8 @@ export const deathDmtScene: SceneDefinition = {
     let askedHeld = false;
     let askedFold = false;
     let askedOnward = false;
+    /** Wall-clock second the room finished giving way, for the phantoms that come after. */
+    let goneSince: number | undefined;
 
     /** The first choice. What he fixes on as the room starts to go. */
     function take(id: HeldId): void {
@@ -939,6 +944,15 @@ export const deathDmtScene: SceneDefinition = {
         const foldNow = Math.min(1, foldFor(beat.id, t) * resist);
         flat.setFold(foldNow);
         flat.update(delta, elapsed);
+        // The room cannot fold past 1, but the phantoms keep deepening for as
+        // long as it stays gone: the last two small ones and a second serpent
+        // arrive over the next ten seconds of wall clock, so the closing image
+        // is still thickening while it waits for the player.
+        if (beat.id === 'gone' && goneSince === undefined) {
+          goneSince = elapsed;
+        }
+        const stayedGone = goneSince === undefined ? 0 : Math.min(0.3, (elapsed - goneSince) * 0.03);
+        phantoms.update(delta, elapsed, foldNow + stayedGone);
 
         // The frame does not narrow the way it does in the other vignettes. It
         // widens: the vignette opens, the colour comes up, the lens begins to
@@ -952,7 +966,10 @@ export const deathDmtScene: SceneDefinition = {
         grade.grain = grammar.grain - foldNow * 0.05;
         grade.exposure = 1.3 + foldNow * 0.14;
         grade.washAmount = Math.max(0, foldNow - 0.7) * 0.06;
-        context.post.setBloom(grammar.bloom + foldNow * 0.6, 0.62, Math.max(0.52, 0.8 - foldNow * 0.26));
+        // Bloom tops out lower than it did: at the bottom of the fold it washed
+        // the room to white just as the phantoms arrived (blind critic, round
+        // three), and the phantoms are the point of that moment.
+        context.post.setBloom(grammar.bloom + foldNow * 0.42, 0.62, Math.max(0.56, 0.8 - foldNow * 0.22));
 
         // The body stays where it is and the heart stays calm. This is not a
         // crisis, and nothing about the camera should claim it is.
@@ -975,6 +992,9 @@ export const deathDmtScene: SceneDefinition = {
             offerOnward();
           }
         }
+      },
+      probe() {
+        return phantoms.probe();
       },
       beat() {
         const state = director.state;
@@ -1107,6 +1127,8 @@ export const dmtHyperspaceScene: SceneDefinition = {
       size: 0.05,
     });
     context.scene.add(motes.points);
+
+    const phantoms = hyperspacePhantoms(context, grammar);
 
     const director = new Director(HYPERSPACE_BEATS);
     director.onBeat((beat) => {
@@ -1369,6 +1391,25 @@ export const dmtHyperspaceScene: SceneDefinition = {
 
         motes.drift(delta, elapsed);
 
+        // How deep in, for the phantoms: thickening through every beat until
+        // the fork, and thinning as he is let go. Keyed by beat id, never by index (CLAUDE.md § Gotchas).
+        // It starts where the room left off rather than from nothing: the
+        // first pass began hyperspace empty and round two of the blind critic
+        // saw the phantoms "drop sharply" at the one moment they should carry
+        // over. A serpent and the first small one come through with him.
+        const depth = beat.id === 'arrival'
+          ? 0.3 + t * 0.15
+          : beat.id === 'noticed'
+            ? 0.45 + ease.inOut(t) * 0.15
+            : beat.id === 'attended'
+              ? 0.6 + ease.inOut(t) * 0.2
+              : beat.id === 'shown'
+                ? 0.8 + t * 0.2
+                : beat.id === 'release'
+                  ? 1 - ease.inOut(t) * 0.4
+                  : 0.6;
+        phantoms.update(delta, elapsed, depth * opening, met);
+
         // Showing it what he brought opens the place out; keeping it tightens
         // the lens. The world reflects the decision, not just the ledger.
         const given = showed === true ? 1 : showed === false ? -1 : 0;
@@ -1397,6 +1438,9 @@ export const dmtHyperspaceScene: SceneDefinition = {
       },
       resize(width, height) {
         field.resize(width, height);
+      },
+      probe() {
+        return phantoms.probe();
       },
       beat() {
         const state = director.state;
@@ -1510,6 +1554,9 @@ export const dmtSentBackScene: SceneDefinition = {
     const grammar = GRAMMAR.returning;
     const flat = buildFlat(context);
     context.scene.add(flat.group);
+    // The same three, leaving in reverse as the fold closes: the elf in the
+    // doorway goes first, the diagram on the wall last.
+    const phantoms = roomPhantoms(context, flat.anchors);
 
     const director = new Director(SENT_BACK_BEATS);
     director.onBeat((beat) => {
@@ -1622,6 +1669,7 @@ export const dmtSentBackScene: SceneDefinition = {
 
         flat.setFold(out * 0.85);
         flat.update(delta, elapsed);
+        phantoms.update(delta, elapsed, out * 0.85);
 
         // Coming up off the carpet.
         const up = 1 - out;
@@ -1687,6 +1735,9 @@ export const dmtSentBackScene: SceneDefinition = {
             }));
           }
         }
+      },
+      probe() {
+        return phantoms.probe();
       },
       beat() {
         const state = director.state;

@@ -59,6 +59,11 @@ export interface SceneInstance {
    * vignette quickly without turning the sequence off.
    */
   advance?(): void;
+  /**
+   * Named numbers about what the scene is showing, for the gate to assert on
+   * something it cannot read off a beat — how far a phantom has resolved, say.
+   */
+  probe?(): Readonly<Record<string, number>>;
 }
 
 export interface SceneExit {

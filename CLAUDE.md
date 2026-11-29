@@ -134,4 +134,24 @@ If a test is wrong, fix the test and say why in the commit message.
   installed, read `browsers.json` from `npm pack playwright-core@<version>`
   for each candidate: exactly one release ships a given Chromium revision
   (1243 is 1.63.0). Pin that one, exactly, with no caret.
+- Anything that reacts to being looked at must be checked against the RESTING
+  camera before it is checked against anything else. The DMT room's serpent
+  and elf were built to go back into geometry under a direct look, and both
+  sat inside their gaze cones in the default framing, so the probe read
+  `elfResolve 0.15` and nobody would ever have seen either. The same pass sent
+  hyperspace's elves "away from the gaze" by more than fifty degrees, which on
+  a 16:9 frame is off the screen. Measure the angle from the resting view, and
+  keep "elsewhere" inside the frustum.
+- An angle that is "inside the frame" on desktop is outside it on a phone. The
+  fix for the elves above used a fixed 22-41 degree band; a phone held upright
+  shows about fifteen degrees either side, and the blind critic found no elf
+  in any phone frame of hyperspace. Derive placement from the live camera —
+  `atan(tan(fov/2) * aspect)` — and capture phone frames before calling
+  anything framed.
+- A dark opening in a set may be a painted plane, not a hole. The DMT flat's
+  doorway is a black `MeshBasicMaterial` rectangle; an elf stood behind it in
+  "the hall" was occluded by it on every frame. Read how the set is built
+  before placing something in it, and give every scene feature a probe the
+  gate can read — a feature that renders nothing looks exactly like one that
+  works.
 - Add to this section every time a mistake is made or narrowly avoided.
