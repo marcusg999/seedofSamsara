@@ -24,6 +24,7 @@ import { Overlay } from '../systems/overlay';
 import { luminousPanel, rememberedMoment, type MomentSpec } from '../systems/remembered';
 import { RELEASE_SECONDS, ThresholdPrompt, clamp01 } from './threshold-early';
 import { deathKind, leftItsUnfinishedThing, reviewShard } from '../systems/unfinished';
+import { crossing, feltWaves, lifeThread } from '../systems/review-forms';
 
 /**
  * The border, the choice, and the life review.
@@ -889,6 +890,80 @@ export const lifeReviewScene: SceneDefinition = {
     context.scene.add(motes.points);
 
     /**
+     * One thread through the whole life (`systems/review-forms.ts`).
+     *
+     * It runs from the far moments on his side, in at the back of his place,
+     * then dives far down under the gap and comes up into the back of hers, and
+     * out to the far moments beyond. It joins them as one life without ever
+     * bridging the gap between the two of them — the only thing that tries to
+     * cross that is what passed between them, below.
+     */
+    const thread = lifeThread(context.resources, {
+      points: [
+        new Vector3(-24, -5.0, 11),
+        new Vector3(-21, -2.2, 0.5),
+        new Vector3(-18, -2.9, -10),
+        new Vector3(-11, -1.6, -6),
+        new Vector3(-5.6, -0.05, -1.7),
+        new Vector3(-1.5, -3.4, -3.2),
+        new Vector3(1.6, -4.6, -2.8),
+        new Vector3(5.6, -0.05, -1.5),
+        new Vector3(11, -1.4, 4),
+        new Vector3(15.5, -1.7, 10.5),
+        new Vector3(21, -3.6, 1),
+        new Vector3(27, -5.7, -12),
+      ],
+      radius: 0.065,
+      color: grammar.glow,
+      accent: 0xffd2a0,
+    });
+    context.scene.add(thread.mesh);
+
+    /**
+     * What passed between them: a thread of light leaving his place for hers
+     * while he is the one being inhabited. If this life closed its own open loop
+     * — he rang, the letter went, her name came back — it crosses and lands on
+     * her side. If not, it frays out a little short of halfway, and the dark
+     * between the two places is exactly the distance it did not cover.
+     */
+    const reached = !leftItsUnfinishedThing(context.soul.shards);
+    const passage = crossing(context.resources, {
+      // From the far edge of his desk to the phone on her table, bowed out to
+      // one side at about eye level so that from his seat it is seen crossing
+      // the dark rather than running straight away from the eye.
+      from: new Vector3(-1.8, 0.9, 0.2),
+      to: new Vector3(3.45, 0.78, 0.38),
+      lift: 0.45,
+      side: -2.2,
+      color: 0x9fe6ff,
+      // Well short of halfway, so the dark it fails to cross is the larger
+      // part of the gap and cannot be mistaken for arriving.
+      reach: reached ? 1 : 0.4,
+    });
+    context.scene.add(passage.group);
+
+    // Her phone, on her table, lit: she is waiting for it. The one thing on
+    // her side that says what she is doing, and the place the crossing is for.
+    const herPhone = volumetricGlow(context.resources, { radius: 0.08, color: 0x9fe6ff, intensity: 0.7, softness: 2.2 });
+    // In her hands, low, lighting her from below: she is holding it.
+    herPhone.mesh.position.set(3.45, 0.78, 0.38);
+    context.scene.add(herPhone.mesh);
+
+    /**
+     * "This is what she felt." Rings of her light spreading out from where she
+     * was, flat across the dark at the height of the floors, under his place
+     * and past the player, from the moment the review turns to her side.
+     */
+    const felt = feltWaves(context.resources, {
+      centre: new Vector3(4.15, 0.04, 0.47),
+      reach: 26,
+      color: 0xd8c6ff,
+      spacing: 2.6,
+      speed: 1.1,
+    });
+    context.scene.add(felt.mesh);
+
+    /**
      * The ones who are present while this is looked at.
      *
      * `L-THRESH-07`: the review is panoramic and often simultaneous rather than
@@ -1155,6 +1230,35 @@ export const lifeReviewScene: SceneDefinition = {
 
         // The phone pulses at the moment it is being understood.
         const understanding = beat.id === 'felt' ? ease.out(t) : beat.id === 'carried' || beat.id === 'wait' ? 1 : 0;
+
+        // The thread of the life brightens as the moment lands; what passed
+        // between them makes its way across during his side and then stays as
+        // far as it got; her feeling rolls out from the turn onward.
+        thread.update(elapsed);
+        thread.setIntensity(0.6 + understanding * 0.9);
+        herPhone.update(elapsed, context.camera);
+        // It flares if what he sent reached it.
+        const landed = reached && (beat.id !== 'his-side' || t > 0.8) ? 1 : 0;
+        setU(herPhone.material, 'uIntensity', 0.7 + landed * 0.9 + Math.sin(elapsed * 2.2) * 0.08);
+
+        // The place being inhabited dims, so the eye goes across the gap to the
+        // other one — and the lit floor in the camera's lap stops sitting behind
+        // every caption.
+        hisPlace.setPresence(1 - (1 - side) * 0.75);
+        herPlace.setPresence(1 - side * 0.75);
+        passage.update(elapsed);
+        passage.setProgress(beat.id === 'his-side' ? ease.inOut(Math.min(1, t * 1.25)) : 1);
+        passage.setIntensity(1 + understanding * 0.4);
+        // Only from "This is what she felt." onward: arriving with the line,
+        // not already lying there before the turn.
+        const feeling = beat.id === 'felt'
+          ? ease.out(Math.min(1, t * 1.6))
+          : beat.id === 'carried'
+            ? 1 - t * 0.5
+            : beat.id === 'wait'
+              ? 0.5
+              : 0;
+        felt.update(elapsed, feeling);
         setU(phone.material, 'uIntensity', 0.9 + understanding * 0.95 + Math.sin(elapsed * 1.4) * 0.07);
         setU(lamp.material, 'uIntensity', 0.62 + understanding * 0.14);
 

@@ -725,7 +725,7 @@ export const beingOfLightScene: SceneDefinition = {
     // The heart of it: the same radiant the passage was leading to, now near
     // enough that its filaments have weight. Drawn as structure, so that even
     // at its brightest the frame is full of something rather than white.
-    const inner = radiantCore(context.resources, { radius: 7.5, color: 0xffffff, accent: 0xfff0d8, seed: 3.1 });
+    const inner = radiantCore(context.resources, { radius: 7.5, color: 0xfff3dc, accent: 0xffd8b0, seed: 3.1 });
     inner.mesh.position.set(0, 1.2, -16);
     context.scene.add(inner.mesh);
 
@@ -781,7 +781,9 @@ export const beingOfLightScene: SceneDefinition = {
     grade.aberration = 0.0028;
     grade.distortion = 0.02;
     grade.exposure = 1.02;
-    grade.washColor = [1, 0.985, 0.95];
+    // Warm: a neutral wash read as "cold grey, headlights in fog" to a blind
+    // critic, and nothing about this light is cold.
+    grade.washColor = [1, 0.95, 0.84];
     grade.washAmount = 0.015;
     grade.smear = 0;
     context.post.setBloom(0.85, 0.8, 0.9);
