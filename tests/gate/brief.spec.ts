@@ -301,4 +301,76 @@ test.describe('the brief', () => {
 
     await watcher.assertClean('while closing the loop');
   });
+  test('the DMT phantoms deepen: geometry first, then the serpent, then the elf', async ({ page }) => {
+    const watcher = new GateWatcher(page);
+    await page.goto('/');
+    await waitForReady(page);
+    await clickFirst(page);
+
+    // The owner's brief for the DMT thread: phantoms of elves, serpents and
+    // geometry woven in "as the experience deepens" (lore `L-DMT-04`). A
+    // phantom wired in but never shown looks exactly like one that works, so
+    // this asserts the order they arrive in, read from the scenes' own probes:
+    // nothing in an ordinary room, geometry before the serpent, the serpent
+    // before the elf, and in hyperspace serpents before the small ones arrive.
+    const seen = await page.evaluate(async () => {
+      const api = globalThis.__game;
+      if (!api) {
+        throw new Error('test API missing');
+      }
+      const frames = (count: number): Promise<void> =>
+        new Promise<void>((resolve) => {
+          let left = count;
+          const tick = (): void => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      // Advance until the named beat is current, then let it run a few frames.
+      const reach = async (id: string): Promise<Readonly<Record<string, number>>> => {
+        for (let guard = 0; guard < 20 && api.beat()?.id !== id; guard += 1) {
+          api.advanceBeat();
+          await frames(2);
+        }
+        await frames(8);
+        return { ...(api.probe() ?? {}) };
+      };
+
+      await api.goTo('death.dmt');
+      await frames(6);
+      const ordinary = { ...(api.probe() ?? {}) };
+      const folding = await reach('folding');
+      const gone = await reach('gone');
+
+      await api.goTo('dmt.hyperspace');
+      await frames(6);
+      const arrival = { ...(api.probe() ?? {}) };
+      const attended = await reach('attended');
+      const shown = await reach('shown');
+      return { ordinary, folding, gone, arrival, attended, shown };
+    });
+
+    const at = (probe: Readonly<Record<string, number>>, key: string): number => probe[key] ?? -1;
+
+    for (const key of ['glyphPresence', 'serpentPresence', 'elfPresence']) {
+      expect(at(seen.ordinary, key), `${key} in the ordinary room, before anything has started`).toBe(0);
+    }
+    expect(at(seen.folding, 'glyphPresence'), 'geometry on the wall once the room is folding').toBeGreaterThan(0.3);
+    expect(at(seen.folding, 'elfPresence'), 'the elf must not arrive before the room has given way').toBe(0);
+    expect(at(seen.gone, 'serpentPresence'), 'the serpent once the room has given way').toBeGreaterThan(0.5);
+    expect(at(seen.gone, 'elfPresence'), 'the elf in the doorway at the bottom of the fold').toBeGreaterThan(0.3);
+
+    expect(at(seen.arrival, 'serpentPresence'), 'nothing has resolved in the first moment of hyperspace').toBeLessThan(0.05);
+    expect(at(seen.arrival, 'elves'), 'no small ones in the first moment of hyperspace').toBe(0);
+    expect(at(seen.attended, 'serpentPresence'), 'serpents once something has noticed you').toBeGreaterThan(0.5);
+    expect(at(seen.shown, 'elves'), 'most of the small ones are about by the time it asks').toBeGreaterThanOrEqual(4);
+    expect(at(seen.shown, 'elfResolve'), 'at least one of them has become a figure').toBeGreaterThan(0.3);
+
+    await watcher.assertClean('while the DMT phantoms deepened');
+  });
 });
