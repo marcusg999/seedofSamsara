@@ -184,7 +184,7 @@ export function crossing(
         vLight = shown * kept * (0.55 + front * 1.4);
         vec4 view = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = (0.022 * taper + front * 0.02) * (300.0 / max(0.0001, -view.z));
+        gl_PointSize = (0.034 * taper + front * 0.03) * (300.0 / max(0.0001, -view.z));
       }
     `,
     fragmentShader: /* glsl */ `
@@ -237,13 +237,15 @@ export function crossing(
         vLife = life;
         vec3 p = position;
         // Falling away below the line and drifting off it, going out as they go.
-        p.y -= life * life * 1.6;
-        p.x += sin(aSeed * 40.0 + uTime * 0.7) * 0.2 * life;
-        p.z += cos(aSeed * 31.0 + uTime * 0.5) * 0.2 * life;
+        // Straight down, like something dropped: drifting sideways they traced
+        // squiggles a critic read as a tadpole wandering off.
+        p.y -= life * life * 2.2;
+        p.x += sin(aSeed * 40.0) * 0.03 * life;
+        p.z += cos(aSeed * 31.0) * 0.03 * life;
         vec4 view = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * view;
         // Large enough to survive a still frame.
-        gl_PointSize = (0.07 + aSeed * 0.05) * (300.0 / max(0.0001, -view.z));
+        gl_PointSize = (0.1 + aSeed * 0.06) * (300.0 / max(0.0001, -view.z));
       }
     `,
     fragmentShader: /* glsl */ `
@@ -345,7 +347,8 @@ export function feltWaves(
         float front = smoothstep(0.965, 0.995, phase) * (1.0 - smoothstep(0.995, 1.0, phase)) * 2.2
           + smoothstep(0.6, 0.995, phase) * 0.08;
         float near = smoothstep(0.4, 1.4, d);
-        float far = 1.0 - smoothstep(uReach * 0.55, uReach, d);
+        // Gone well before the horizon, where thin rings alias into scanlines.
+        float far = 1.0 - smoothstep(uReach * 0.25, uReach * 0.55, d);
         gl_FragColor = vec4(uColor * front * near * far * uStrength, 1.0);
       }
     `,
