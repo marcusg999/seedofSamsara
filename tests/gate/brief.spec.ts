@@ -312,7 +312,8 @@ test.describe('the brief', () => {
     // phantom wired in but never shown looks exactly like one that works, so
     // this asserts the order they arrive in, read from the scenes' own probes:
     // nothing in an ordinary room, geometry before the serpent, the serpent
-    // before the elf, and in hyperspace serpents before the small ones arrive.
+    // before the elf, and in hyperspace a carry-over from the room that then
+    // only thickens.
     const seen = await page.evaluate(async () => {
       const api = globalThis.__game;
       if (!api) {
@@ -365,10 +366,15 @@ test.describe('the brief', () => {
     expect(at(seen.gone, 'serpentPresence'), 'the serpent once the room has given way').toBeGreaterThan(0.5);
     expect(at(seen.gone, 'elfPresence'), 'the elf in the doorway at the bottom of the fold').toBeGreaterThan(0.3);
 
-    expect(at(seen.arrival, 'serpentPresence'), 'nothing has resolved in the first moment of hyperspace').toBeLessThan(0.05);
-    expect(at(seen.arrival, 'elves'), 'no small ones in the first moment of hyperspace').toBe(0);
+    // Changed from "nothing at the start of hyperspace": the blind critic
+    // (round two) saw that as the phantoms dropping out at the one moment they
+    // should carry over from the room, so the design now carries a serpent and
+    // the first small one through, and the count rises from there.
+    expect(at(seen.arrival, 'serpentPresence'), 'a serpent carries over from the room into hyperspace').toBeGreaterThan(0.3);
+    expect(at(seen.arrival, 'elves'), 'only the first of the small ones at the start of hyperspace').toBeLessThanOrEqual(2);
     expect(at(seen.attended, 'serpentPresence'), 'serpents once something has noticed you').toBeGreaterThan(0.5);
     expect(at(seen.shown, 'elves'), 'most of the small ones are about by the time it asks').toBeGreaterThanOrEqual(4);
+    expect(at(seen.shown, 'elves'), 'hyperspace thickens: more of them than at its start').toBeGreaterThan(at(seen.arrival, 'elves'));
     expect(at(seen.shown, 'elfResolve'), 'at least one of them has become a figure').toBeGreaterThan(0.3);
 
     await watcher.assertClean('while the DMT phantoms deepened');

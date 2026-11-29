@@ -156,9 +156,9 @@ interface Stroke {
 
 /**
  * A small attentive figure, one unit tall, facing +Z. Tall and narrow — about
- * one to six — with a crown of three jester points, two bright almond eyes and
- * nothing else on the face, a long faceted robe, long thin arms, one of them
- * raised as if to beckon.
+ * one to six — with a low, swept-back crown of points, two bright almond eyes
+ * and nothing else on the face, a long faceted robe, long thin arms, one held
+ * out toward you.
  *
  * The first pass was a round head under a floppy cap on a bell with stick
  * limbs, and the blind critic read it at once as a garden gnome: "cute, not
@@ -167,9 +167,11 @@ interface Stroke {
  */
 function elfStrokes(): Stroke[] {
   const head: Vec3[] = ellipse(0, 0.84, 0.062, 0.082, 0, 16);
+  // Swept back and low, like ears as much as a crown. Taller spikes made the
+  // round-two critic think of a jester, and with a raised arm, of a statue.
   const crown: Vec3[] = [
-    [-0.055, 0.88, 0], [-0.17, 1.0, -0.01], [-0.03, 0.93, 0.01], [0, 1.07, 0.02],
-    [0.03, 0.93, 0.01], [0.17, 1.0, -0.01], [0.055, 0.88, 0],
+    [-0.055, 0.88, 0], [-0.15, 0.95, -0.03], [-0.03, 0.92, 0.01], [0, 0.99, 0.0],
+    [0.03, 0.92, 0.01], [0.15, 0.95, -0.03], [0.055, 0.88, 0],
   ];
   const eyeL: Vec3[] = [[-0.05, 0.842, 0.03], [-0.03, 0.856, 0.03], [-0.012, 0.842, 0.03], [-0.03, 0.83, 0.03]];
   const eyeR: Vec3[] = eyeL.map(([x, y, z]): Vec3 => [-x, y, z]);
@@ -183,8 +185,9 @@ function elfStrokes(): Stroke[] {
   const lozenge: Vec3[] = [[0, 0.7, 0.05], [0.04, 0.58, 0.06], [0, 0.47, 0.06], [-0.04, 0.58, 0.06]];
   const hem: Vec3[] = [[-0.07, 0.24, 0.04], [0, 0.3, 0.06], [0.07, 0.24, 0.04]];
   const armL: Vec3[] = [[-0.07, 0.71, 0.03], [-0.115, 0.52, 0.05], [-0.1, 0.33, 0.07], [-0.12, 0.27, 0.08]];
-  // Raised: the hand comes up level with the eyes, palm toward you.
-  const armR: Vec3[] = [[0.07, 0.71, 0.03], [0.15, 0.64, 0.06], [0.19, 0.8, 0.08], [0.2, 0.87, 0.09]];
+  // Held out toward you at the height of the chest, long fingers open — an
+  // offer, or a beckoning. Raised to the eyes it read as a friendly wave.
+  const armR: Vec3[] = [[0.07, 0.71, 0.03], [0.13, 0.57, 0.08], [0.15, 0.5, 0.16], [0.17, 0.47, 0.22]];
   const feet: Vec3[] = [[-0.03, 0.055, 0.05], [-0.04, 0, 0.06], [0, 0.03, 0.06], [0.04, 0, 0.06], [0.03, 0.055, 0.05]];
   return [
     { points: head, closed: true, count: 20, tone: 0.15 },
@@ -276,10 +279,21 @@ function strokeDrawing(strokes: readonly Stroke[], rng: Rng): Drawing {
  */
 function serpentDrawing(rng: Rng): Drawing {
   const drawing: Drawing = { shape: [], scatter: [], spine: [], tone: [], seed: [], pairs: [] };
-  const rings = 30;
+  const rings = 44;
   const around = 6;
+  // Rings crowd toward the head. With them evenly spaced the whole head was
+  // three rings — a blunt polyhedron on a tube — and round two of the blind
+  // critic read it as "a worm, a sock, sausage casing". The head is where an
+  // animal is recognised, so that is where the vertices go.
+  const ringAt = (r: number): number => Math.pow(r / (rings - 1), 1.5);
+  let eyeRing = 0;
   for (let r = 0; r < rings; r += 1) {
-    const s = r / (rings - 1);
+    if (Math.abs(ringAt(r) - 0.045) < Math.abs(ringAt(eyeRing) - 0.045)) {
+      eyeRing = r;
+    }
+  }
+  for (let r = 0; r < rings; r += 1) {
+    const s = ringAt(r);
     const ringSeed = rng.next();
     for (let m = 0; m < around; m += 1) {
       const theta = (m / around) * Math.PI * 2;
@@ -288,27 +302,39 @@ function serpentDrawing(rng: Rng): Drawing {
       drawing.scatter.push(x, Math.cos(theta) * hex, Math.sin(theta) * hex);
       drawing.shape.push(x, 0, 0);
       drawing.spine.push(s, theta);
-      // Diamonds down the back, a bright band every third ring, and two eyes
-      // on the second ring — either side of the crown of the head, where a
-      // snake's are. The first pass had none of these and the critic read it
-      // as tinsel: a uniform lattice says "mesh", not "animal".
-      const eye = r === 1 && (m === 1 || m === around - 1);
-      drawing.tone.push(eye ? 1 : r % 3 === 0 ? 0.95 : (r + m) % 2 === 0 ? 0.6 : 0.12);
+      // Diamonds down the back, a bright band every fourth ring, and two eyes
+      // on the widest part of the head, either side of its crown. Tone 1 is
+      // reserved for eyes: the shader draws those glints far larger.
+      const eye = r === eyeRing && (m === 1 || m === around - 1);
+      drawing.tone.push(eye ? 1 : r % 4 === 0 && r > eyeRing + 2 ? 0.95 : (r + m) % 2 === 0 ? 0.6 : 0.12);
       // Head first: it assembles from the head down the body, and lets go the same way.
       drawing.seed.push(s * 0.75 + ringSeed * 0.25);
       const here = r * around + m;
       if (r < rings - 1) {
-        // The two diagonals make the diamond lattice; no ring outlines, which
-        // would read as a hose rather than as skin.
+        // The two diagonals make the diamond lattice.
         drawing.pairs.push(here, (r + 1) * around + ((m + 1) % around));
         drawing.pairs.push(here, (r + 1) * around + ((m + around - 1) % around));
       }
-      // Ring outlines only on the bands, so they read as markings, not a hose.
-      if (r % 3 === 0) {
+      // Ring outlines on the bands only. Outlining every head ring as well
+      // stacked so much additive light at the head that it bloomed into a
+      // round glowing ball, and round three read the result as tadpoles —
+      // worse, as sperm. The wedge is drawn by the diagonals alone.
+      if (r % 4 === 0 && r > eyeRing + 2) {
         drawing.pairs.push(here, r * around + ((m + 1) % around));
       }
     }
   }
+  // The tongue: three points, a forked tip, flicking. Spine `s` below zero
+  // tells the shader these are tongue, not body; the angle is the fork side.
+  const base = drawing.shape.length / 3;
+  for (const [s, side] of [[-0.001, 0], [-0.03, 0], [-0.05, 1], [-0.05, -1]] as const) {
+    drawing.scatter.push(-0.5, 0, 0);
+    drawing.shape.push(-0.5, 0, 0);
+    drawing.spine.push(s, side);
+    drawing.tone.push(0.9);
+    drawing.seed.push(0.02);
+  }
+  drawing.pairs.push(base, base + 1, base + 1, base + 2, base + 1, base + 3);
   return drawing;
 }
 
@@ -327,22 +353,38 @@ const VERTEX = /* glsl */ `
   varying float vTone;
   varying float vAlpha;
 
+  // The body's centre line: under two full waves, a clear S rather than a
+  // ripple, growing down the body from a steady head the way a swimming thing
+  // carries its head level and lets its tail do the work.
+  vec3 spineAt(float s) {
+    float phase = s * 11.0 - uTime * 1.5;
+    float sway = 0.2 + 0.8 * smoothstep(0.0, 0.45, s);
+    return vec3(s - 0.5, sin(phase) * 0.08 * sway, cos(phase * 0.6 + 1.1) * 0.05 * sway);
+  }
+
   vec3 serpentAt(vec2 spine) {
     float s = spine.x;
-    // Under two full waves along the body: a clear S rather than a ripple.
-    float phase = s * 11.0 - uTime * 1.5;
-    // The wave grows down the body from a steady head, the way a swimming
-    // thing carries its head level and its tail does the work.
-    float sway = 0.2 + 0.8 * smoothstep(0.0, 0.45, s);
-    vec3 centre = vec3(s - 0.5, sin(phase) * 0.08 * sway, cos(phase * 0.6 + 1.1) * 0.05 * sway);
-    // A wedge head about three times the neck, flattened top to bottom, a
-    // narrow neck behind it, and a tail that runs out to a point.
-    float head = exp(-pow((s - 0.04) / 0.03, 2.0));
-    float neck = exp(-pow((s - 0.1) / 0.03, 2.0));
-    float radius = 0.022 * (1.0 + head * 2.0 - neck * 0.25) * smoothstep(0.0, 0.03, s + 0.01)
-      * (1.0 - 0.88 * smoothstep(0.4, 1.0, s));
-    vec3 around = vec3(0.0, cos(spine.y) * (1.0 - head * 0.45), sin(spine.y));
-    return centre + around * radius;
+    if (s < 0.0) {
+      // The tongue, out of the tip of the snout: it flicks out, forks, and is
+      // drawn back, a few times a second and then not for a while.
+      float flick = smoothstep(0.2, 0.9, sin(uTime * 2.6)) * smoothstep(-0.3, 0.4, sin(uTime * 0.7));
+      float len = -s * flick;
+      float fork = spine.y * max(0.0, -s - 0.03) * 0.9 * flick;
+      return spineAt(0.0) + vec3(-len, 0.0, fork);
+    }
+    // A pointed snout, a wedge head about three times the neck and flattened
+    // top to bottom, a pinched neck, a body that fills out behind it and a tail
+    // that runs to a point.
+    // The head is a wedge: widening in a straight line from the snout to the
+    // jaw hinge, then cut in sharply to the neck. A bell curve here made a
+    // round bulb — "a sperm, a bulb on a tube" — not a head.
+    float head = (s / 0.075) * (1.0 - smoothstep(0.075, 0.1, s)) * step(s, 0.1);
+    float neck = exp(-pow((s - 0.115) / 0.022, 2.0));
+    float body = mix(0.55, 1.0, smoothstep(0.1, 0.3, s)) * (1.0 - 0.9 * smoothstep(0.42, 1.0, s));
+    float radius = 0.022 * max(body * (1.0 - neck * 0.45), 0.25 + head * 2.6);
+    // Flat top to bottom, wide side to side, the way a viper's head is.
+    vec3 around = vec3(0.0, cos(spine.y) * (1.0 - head * 0.6), sin(spine.y));
+    return spineAt(s) + around * radius;
   }
 
   void main() {
@@ -368,12 +410,19 @@ const VERTEX = /* glsl */ `
 
     vec4 viewPosition = modelViewMatrix * vec4(moved, 1.0);
     gl_Position = projectionMatrix * viewPosition;
-    gl_PointSize = uSize * (300.0 / max(0.0001, -viewPosition.z)) * (0.7 + 0.6 * aTone * local);
+    float eyes = aTone > 0.99 ? 2.6 : 1.0;
+    gl_PointSize = uSize * (300.0 / max(0.0001, -viewPosition.z)) * (0.7 + 0.6 * aTone * local) * mix(1.0, eyes, local);
 
     vTone = aTone * (0.35 + 0.65 * local);
     // Flicker, so it never quite holds: a glimpse, not a sighting.
     float flicker = 0.78 + 0.22 * sin(uTime * 6.3 + aSeed * 41.0);
     vAlpha = uPresence * flicker * (0.4 + 0.6 * local);
+    // A serpent's vertices crowd at the head, and every one of them glinting
+    // adds up to a bright bulb there. Only its eyes and its bands glint; the
+    // rest of it is line.
+    if (uSerpent > 0.5 && aTone < 0.9) {
+      vAlpha *= mix(1.0, 0.3, local);
+    }
   }
 `;
 

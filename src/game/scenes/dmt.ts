@@ -966,7 +966,10 @@ export const deathDmtScene: SceneDefinition = {
         grade.grain = grammar.grain - foldNow * 0.05;
         grade.exposure = 1.3 + foldNow * 0.14;
         grade.washAmount = Math.max(0, foldNow - 0.7) * 0.06;
-        context.post.setBloom(grammar.bloom + foldNow * 0.6, 0.62, Math.max(0.52, 0.8 - foldNow * 0.26));
+        // Bloom tops out lower than it did: at the bottom of the fold it washed
+        // the room to white just as the phantoms arrived (blind critic, round
+        // three), and the phantoms are the point of that moment.
+        context.post.setBloom(grammar.bloom + foldNow * 0.42, 0.62, Math.max(0.56, 0.8 - foldNow * 0.22));
 
         // The body stays where it is and the heart stays calm. This is not a
         // crisis, and nothing about the camera should claim it is.
@@ -1388,15 +1391,18 @@ export const dmtHyperspaceScene: SceneDefinition = {
 
         motes.drift(delta, elapsed);
 
-        // How deep in, for the phantoms: serpents from a fifth of the way, the
-        // small ones once something has noticed you, all of them thinning as he
-        // is let go. Keyed by beat id, never by index (CLAUDE.md § Gotchas).
+        // How deep in, for the phantoms: thickening through every beat until
+        // the fork, and thinning as he is let go. Keyed by beat id, never by index (CLAUDE.md § Gotchas).
+        // It starts where the room left off rather than from nothing: the
+        // first pass began hyperspace empty and round two of the blind critic
+        // saw the phantoms "drop sharply" at the one moment they should carry
+        // over. A serpent and the first small one come through with him.
         const depth = beat.id === 'arrival'
-          ? t * 0.2
+          ? 0.3 + t * 0.15
           : beat.id === 'noticed'
-            ? 0.2 + ease.inOut(t) * 0.3
+            ? 0.45 + ease.inOut(t) * 0.15
             : beat.id === 'attended'
-              ? 0.5 + ease.inOut(t) * 0.3
+              ? 0.6 + ease.inOut(t) * 0.2
               : beat.id === 'shown'
                 ? 0.8 + t * 0.2
                 : beat.id === 'release'

@@ -85,8 +85,12 @@ export function roomPhantoms(context: SceneContext, anchors: { readonly doorfram
   };
   const serpentHome = new V3(2.12, 1.45, -1.25);
   serpent.phantom.group.position.copy(serpentHome);
-  // Body along local X: tilt it up the wall (Z), then lay it flat against the wall (Y).
-  serpent.phantom.group.rotation.set(0, Math.PI / 2, -0.42);
+  // Body along local X, head at -X. Tilting it (Z) puts the head low; turning
+  // it flat to the wall (Y = -90 degrees) sends the head toward the far wall,
+  // where it is in frame, and the tail up toward the near corner. Both earlier
+  // orientations put the head out of frame — once up in the ceiling corner,
+  // once beside the camera — and two critics in a row saw "a hose".
+  serpent.phantom.group.rotation.set(0, -Math.PI / 2, 0.42);
   serpent.phantom.group.scale.setScalar(3.1);
   context.scene.add(serpent.phantom.group);
 
@@ -98,7 +102,8 @@ export function roomPhantoms(context: SceneContext, anchors: { readonly doorfram
   // instead of holding still (blind critic, first pass: "gone is visually the
   // same as given-way").
   const elfSpots: { home: V3; from: number; to: number }[] = [
-    { home: new V3(anchors.doorframe.x + 0.34, 0.02, anchors.doorframe.z + 0.02), from: 0.7, to: 0.9 },
+    // Centred in the opening, clear of the pencil marks it used to stand on.
+    { home: new V3(anchors.doorframe.x + 0.46, 0.02, anchors.doorframe.z + 0.02), from: 0.7, to: 0.9 },
     { home: new V3(-1.85, 0.02, -2.05), from: 1.02, to: 1.14 },
     { home: new V3(1.85, 0.02, -1.95), from: 1.1, to: 1.24 },
   ];
@@ -127,6 +132,16 @@ export function roomPhantoms(context: SceneContext, anchors: { readonly doorfram
   context.scene.add(lintelSerpent.phantom.group);
 
   const scratch = new V3();
+
+  /**
+   * On a frame held upright the doorway elf stood half off the right edge.
+   * Pull the right-hand ones toward the middle on a narrow frame, by as much as
+   * the frame is narrower than square.
+   */
+  function narrowShift(home: V3): number {
+    const narrowness = Math.max(0, 1 - context.camera.aspect);
+    return home.x > 0.5 ? -0.55 * narrowness : home.x < -1 ? 0.6 * narrowness : 0;
+  }
 
   return {
     update(delta, elapsed, depth) {
@@ -171,7 +186,7 @@ export function roomPhantoms(context: SceneContext, anchors: { readonly doorfram
         const ducking = elf.gaze > 0.5;
         elf.hidden += ((ducking ? 1 : 0) - elf.hidden) * (1 - Math.exp(-(ducking ? 9 : 0.8) * delta));
         elf.phantom.group.position.set(
-          elf.home.x + elf.hidden * 0.5 * Math.sign(elf.home.x || 1),
+          elf.home.x + narrowShift(elf.home) + elf.hidden * 0.5 * Math.sign(elf.home.x || 1),
           elf.home.y + Math.abs(Math.sin(elapsed * 2.3 + elf.home.x)) * 0.015,
           elf.home.z,
         );
@@ -260,7 +275,11 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
       angle: index * Math.PI + rng.range(-0.4, 0.4),
       speed: rng.range(0.05, 0.09) * (index === 0 ? 1 : -1),
       radius: rng.range(6, 7.5),
-      height: rng.range(-1.6, 1.6),
+      // One above the eye line and one below, so they wind round the player on
+      // different levels. At random heights the two could end up side by side,
+      // heads level, both nosing toward the bright solid in the middle — which
+      // round three of the blind critic read as sperm reaching an egg.
+      height: index === 0 ? rng.range(1.2, 1.6) : rng.range(-1.9, -1.4),
       tilt: rng.range(-0.35, 0.35),
       phase: rng.range(0, Math.PI * 2),
     };
@@ -274,7 +293,8 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
     const height = rng.range(-1.1, 1.1);
     const radius = rng.range(3.4, 5.2);
     const entry: Darter = {
-      phantom: phantom(context.resources, rng, { kind: 'elf', color, accent, size: 0.035, line: 0.75 }),
+      // Brighter than the room's: the climax should not read quieter than the doorway.
+      phantom: phantom(context.resources, rng, { kind: 'elf', color, accent, size: 0.045, line: 1.7 }),
       gaze: 0,
       angle,
       height,
@@ -294,21 +314,51 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
   const look = new V3();
   const scratch = new V3();
 
+  /** Half the horizontal field of view, in radians, for the frame as it is now. */
+  function halfWidth(): number {
+    const camera = context.camera;
+    return Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+  }
+
   /**
-   * A new place to be: the edge of where the player is looking. Not the
-   * centre, which is the one place a phantom will not stand, and not behind
-   * them either — the first pass sent them more than fifty degrees off the
-   * gaze, which on a 16:9 frame is off the screen, so they were mostly never
-   * seen at all. Twenty-odd to forty-odd degrees is peripheral vision and still
-   * inside the frame.
+   * A new place to be: the edge of where the player is looking, measured
+   * against the frame actually on screen. Not the centre, which is the one
+   * place a phantom will not stand, and not outside the frame either. The
+   * first pass sent them more than fifty degrees off the gaze, off a 16:9
+   * screen entirely; the second used a fixed 22–41 degree band, which on a
+   * phone held upright — about fifteen degrees either side — is still off it,
+   * and round two of the blind critic found no elves in any phone frame of
+   * hyperspace. Now the band is a fraction of the frame's own half-width, and
+   * on a narrow frame they spread up and down instead.
    */
   function relocate(entry: Darter, elapsed: number, closer: boolean): void {
     context.rig.lookDirection(look);
     const lookAngle = Math.atan2(-look.z, look.x);
-    const side = rng.chance(0.5) ? 1 : -1;
-    entry.toAngle = lookAngle + side * rng.range(0.38, 0.72);
-    entry.toHeight = rng.range(-1, 1);
-    entry.toRadius = closer ? rng.range(2.6, 3.8) : rng.range(3.4, 5.4);
+    const half = halfWidth();
+    const narrow = half < 0.5;
+    // Keep clear of where the others are going, in both directions, so they
+    // never stack into a column (round two: "they overlap like a totem" — on a
+    // phone the band is narrow and an angle-only check let them pile up).
+    const radius = closer ? rng.range(2.6, 3.8) : rng.range(3.4, 5.4);
+    // Vertical room is the frame's half-height at that distance, most of it.
+    const reach = Math.tan((context.camera.fov * Math.PI) / 360) * radius * (narrow ? 0.7 : 0.45);
+    let angle = lookAngle + half * 0.6;
+    let height = 0;
+    for (let tries = 0; tries < 10; tries += 1) {
+      const side = rng.chance(0.5) ? 1 : -1;
+      angle = lookAngle + side * half * rng.range(0.45, 0.85);
+      height = rng.range(-reach, reach);
+      const crowded = darters.some((other) => other !== entry
+        && Math.abs(Math.atan2(Math.sin(other.toAngle - angle), Math.cos(other.toAngle - angle))) < half * 0.22
+        // Wider than a whole figure, so one can never stand on another's head.
+        && Math.abs(other.toHeight - height) < 1.8);
+      if (!crowded) {
+        break;
+      }
+    }
+    entry.toAngle = angle;
+    entry.toRadius = radius;
+    entry.toHeight = height;
     entry.nextMove = elapsed + rng.range(entry.gap[0], entry.gap[1]);
     entry.lastMove = elapsed;
   }
@@ -319,8 +369,20 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
 
       // --- serpents: from about a fifth of the way in -----------------------
       const coilPresence = ramp(depth, 0.12, 0.42);
-      for (const coil of coils) {
-        coil.angle += coil.speed * delta;
+      context.rig.lookDirection(look);
+      const lookAngle = Math.atan2(-look.z, look.x);
+      const half = halfWidth();
+      coils.forEach((coil, index) => {
+        if (index === 0) {
+          // The first one keeps to the edge of whatever is in view, swimming to
+          // and fro across it — so a phone, with fifteen degrees either side,
+          // still has a serpent in it (round three found none at that beat).
+          const sweep = elapsed * 0.07 + coil.phase;
+          coil.angle = lookAngle + half * 0.7 * Math.sin(sweep);
+          coil.speed = Math.cos(sweep) >= 0 ? 0.07 : -0.07;
+        } else {
+          coil.angle += coil.speed * delta;
+        }
         coil.phantom.group.position.set(
           centre.x + Math.cos(coil.angle) * coil.radius,
           centre.y + coil.height + Math.sin(elapsed * 0.2 + coil.phase) * 0.5,
@@ -329,19 +391,21 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
         // Swimming round the player: the body lies along the direction of travel,
         // head first (the serpent's head is local -X).
         const heading = coil.speed > 0 ? coil.angle + Math.PI / 2 : coil.angle - Math.PI / 2;
-        coil.phantom.group.rotation.set(coil.tilt, heading + Math.PI, Math.sin(elapsed * 0.13 + coil.phase) * 0.25);
+        // Rolled steeply and changing, so the body reads as coiling through
+        // the space rather than as an arrow aimed across it.
+        coil.phantom.group.rotation.set(coil.tilt, heading + Math.PI, Math.sin(elapsed * 0.13 + coil.phase) * 0.6);
         coil.phantom.group.getWorldPosition(scratch);
         smoothGaze(context, coil, scratch, 22, delta);
         const surfacing = 0.5 + 0.5 * Math.sin(elapsed * 0.23 + coil.phase);
         coil.phantom.setPresence(coilPresence * 0.9);
         coil.phantom.setResolve(ramp(depth, 0.2, 0.6) * (0.6 + 0.4 * surfacing) * (1 - coil.gaze * 0.5));
         coil.phantom.update(elapsed);
-      }
+      });
 
       // --- the small ones: once something has noticed you -------------------
       // From the moment something notices you, so the count only ever rises
       // across the entrance to hyperspace (critic: the first pass dipped there).
-      const darterPresence = ramp(depth, 0.18, 0.7);
+      const darterPresence = ramp(depth, 0.25, 0.95);
       // Met: bolder, they hold a look. Looked away: nearer, and they dart more.
       const dissolve = met === true ? 0.45 : 0.9;
       const closer = met === false;
@@ -374,10 +438,12 @@ export function hyperspacePhantoms(context: SceneContext, grammar: { glow: numbe
         entry.phantom.group.lookAt(context.camera.position);
         entry.phantom.group.rotateX(0.14);
         entry.phantom.group.getWorldPosition(scratch).setY(scratch.y + 0.35 * entry.phantom.group.scale.y);
-        smoothGaze(context, entry, scratch, 11, delta);
+        // The cone scales with the frame, or on a phone every place in it would
+        // count as being stared at.
+        smoothGaze(context, entry, scratch, Math.min(11, (halfWidth() * 180) / Math.PI * 0.35), delta);
 
         // Staggered arrivals, so they come one and two at a time.
-        const arrival = ramp(darterPresence, index * 0.09, index * 0.09 + 0.45);
+        const arrival = ramp(darterPresence, index * 0.12, index * 0.12 + 0.45);
         entry.phantom.setPresence(arrival * (1 - entry.gaze * dissolve * 0.6));
         entry.phantom.setResolve(arrival * (1 - moving * 0.7) * (1 - entry.gaze * dissolve));
         entry.phantom.update(elapsed);
