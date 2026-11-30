@@ -386,3 +386,23 @@ body {
     background: linear-gradient(180deg, rgba(8, 7, 14, 0) 0%, rgba(8, 7, 14, 0.88) 9%, rgba(8, 7, 14, 0.94) 100%);
   }
 }
+
+/* The rebirth panel: what carries, said quietly at the foot of the frame so
+   the seed and the passage it goes into stay in view. */
+.market.market--rebirth {
+  /* At the top: captions live at the foot of the frame, and the panel there
+     collided with the scene's own last line. */
+  inset: 0 0 auto 0;
+  width: 100%;
+  height: auto;
+  max-height: 46vh;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  padding: 1.2rem 1.25rem 1.4rem;
+  background: linear-gradient(180deg, rgba(8, 7, 14, 0.9) 0%, rgba(8, 7, 14, 0.7) 60%, rgba(8, 7, 14, 0) 100%);
+}
+
+.market.market--rebirth .market__title { font-size: clamp(1rem, 2vw, 1.25rem); }
+.market.market--rebirth .market__manifest { font-size: 0.82rem; line-height: 1.55; }
+.market.market--rebirth .market__verdict { font-size: 0.9rem; }
+.market.market--rebirth .market__nav { position: static; background: none; padding: 0.3rem 0 0; margin-top: 0.2rem; justify-content: center; }
