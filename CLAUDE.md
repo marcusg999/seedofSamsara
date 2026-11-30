@@ -161,4 +161,12 @@ If a test is wrong, fix the test and say why in the commit message.
   was just changed. Kill only by port (`pkill -f "vite preview --port 4231"`),
   never rebuild `dist` while the gate is serving it, and build screenshot
   bundles with `--outDir` somewhere else.
+- A test that reads state "during" a short beat is measuring the renderer,
+  not the game. The soldier's cloud test read the surge "in the silence",
+  and at the gate's ~3fps the frames it waited for carried the cloud's
+  wall-clock age past the four-second arrival, so it failed on correct code.
+  Assert the property instead (speed x arrival = distance), which holds at
+  any frame rate. The same limit stops screenshots: one capture here takes
+  longer than a four-second event, so such an event cannot be judged from
+  this container's frames at all.
 - Add to this section every time a mistake is made or narrowly avoided.

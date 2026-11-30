@@ -379,4 +379,71 @@ test.describe('the brief', () => {
 
     await watcher.assertClean('while the DMT phantoms deepened');
   });
+  test('the soldier sees the cloud on the horizon, it reaches the ditch, and both men pass over', async ({ page }) => {
+    const watcher = new GateWatcher(page);
+    await page.goto('/');
+    await waitForReady(page);
+    await clickFirst(page);
+
+    // The owner's direction for the soldier's death: a nuclear explosion on
+    // the horizon, a cloud that comes toward the ditch, and the men passing
+    // over. Read from the scene's own probe, so a cloud that never draws or a
+    // surge that never arrives fails here rather than looking fine in a
+    // single frame.
+    const seen = await page.evaluate(async () => {
+      const api = globalThis.__game;
+      if (!api) {
+        throw new Error('test API missing');
+      }
+      const frames = (count: number): Promise<void> =>
+        new Promise<void>((resolve) => {
+          let left = count;
+          const tick = (): void => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      const reach = async (id: string): Promise<Readonly<Record<string, number>>> => {
+        for (let guard = 0; guard < 24 && api.beat()?.id !== id; guard += 1) {
+          api.advanceBeat();
+          await frames(2);
+        }
+        await frames(6);
+        return { ...(api.probe() ?? {}) };
+      };
+      await api.goTo('death.soldier');
+      await frames(6);
+      const before = { ...(api.probe() ?? {}) };
+      const silence = await reach('the-silence');
+      // Wall-clock time has to pass for the surge to arrive; the beats only
+      // advance the story. Wait it out rather than skip it.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 5500);
+      });
+      const arrived = { ...(api.probe() ?? {}) };
+      const lifting = await reach('above');
+      return { before, silence, arrived, lifting };
+    });
+
+    const at = (probe: Readonly<Record<string, number>>, key: string): number => probe[key] ?? -1;
+    expect(at(seen.before, 'cloudAge'), 'no cloud before the light').toBe(0);
+    expect(at(seen.silence, 'cloudAge'), 'the cloud is rising once the light has come').toBeGreaterThan(0);
+    // The surge's timing, as a property rather than a moment: at its speed it
+    // must reach the ditch at the same four seconds the pressure and the sound
+    // land. (An earlier version read the probe "during the silence"; at the
+    // gate's ~3fps the frames it waited for carried the cloud's clock past the
+    // arrival, so it asserted a moment the renderer had already left.)
+    const speed = at(seen.silence, 'surgeRadius') / Math.max(0.001, at(seen.silence, 'cloudAge'));
+    expect(at(seen.silence, 'surgeReach') / speed, 'the surge reaches the ditch with the pressure and the sound').toBeCloseTo(4, 0);
+    expect(at(seen.arrived, 'surgeRadius'), 'the surge reaches the ditch').toBeGreaterThanOrEqual(at(seen.arrived, 'surgeReach'));
+    expect(at(seen.arrived, 'cloudHeight'), 'the cap has climbed well above the horizon').toBeGreaterThan(14);
+    expect(at(seen.lifting, 'comradeRise'), 'the other man passes over too').toBeGreaterThan(0.5);
+
+    await watcher.assertClean('while the cloud came and the men passed over');
+  });
 });

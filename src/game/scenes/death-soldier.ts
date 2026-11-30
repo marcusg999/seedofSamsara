@@ -33,6 +33,8 @@ import { choiceQueue } from '../systems/choice-queue';
 import { exitOffers } from '../systems/exit-offers';
 import { groundHeave, overpressure } from '../systems/overpressure';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mushroomCloud } from '../systems/mushroom-cloud';
+import { figureOfLight } from '../systems/presence';
 import { burlap, canvasCloth, chippedPaint, cutEarth, foliage, soil, toTexture } from '../systems/set-textures';
 import type { OverlayContent } from '../systems/overlay';
 
@@ -267,12 +269,12 @@ const BEATS: readonly Beat[] = [
   {
     id: 'the-silence',
     seconds: 2.4,
-    caption: 'The light came with the heat, from the whole sky. Nothing has made a sound yet.',
+    caption: 'The light came with the heat. On the horizon something is climbing into the sky. Nothing has made a sound yet.',
   },
   {
     id: 'the-sound',
     seconds: 7,
-    caption: 'The sound arrives afterwards. Late, and long, and it does not stop.',
+    caption: 'It comes down the rows toward the ditch. The sound arrives with it, late and long, and it does not stop.',
   },
   {
     id: 'sitting-down',
@@ -287,7 +289,7 @@ const BEATS: readonly Beat[] = [
   {
     id: 'lifting',
     seconds: 8,
-    caption: 'The wind turns around and goes back the way it came.',
+    caption: 'The other man is getting up too. Neither of them is in the ditch any more.',
   },
   {
     id: 'above',
@@ -1399,6 +1401,27 @@ export const deathSoldierScene: SceneDefinition = {
     });
     place.add(sky.mesh);
 
+    /**
+     * Ground zero, on the horizon down the ditch, a little to the side of the
+     * dawn so the cloud stands against the brightest sky rather than in front
+     * of nothing. The owner's direction: the explosion is on the horizon, and
+     * what comes toward the ditch is the cloud. Its base surge is timed to
+     * reach him at exactly `ARRIVAL_SECONDS`, the same moment the pressure and
+     * the sound land — the light first, then everything else at once.
+     */
+    // Straight down the ditch: the one line of sight from the bottom of it that
+    // is not blocked by the rows, so the whole column stands in the gap and the
+    // surge comes down the corridor at him. Off to the side, the rows hid
+    // everything but the top of the cap.
+    const GROUND_ZERO = new Vector3(0, 0, -118);
+    const cloud = mushroomCloud(resources, rng.stream('cloud'), {
+      at: GROUND_ZERO,
+      reach: Math.hypot(GROUND_ZERO.x, GROUND_ZERO.z - 2),
+      arrival: ARRIVAL_SECONDS,
+      toward: Math.atan2(2 - GROUND_ZERO.z, 0 - GROUND_ZERO.x),
+    });
+    place.add(cloud.mesh);
+
     // --- ground, either side of the ditch ----------------------------------
     //
     // The ditch is a slot in the ground, so the ground is two planes with a gap
@@ -1633,6 +1656,19 @@ export const deathSoldierScene: SceneDefinition = {
     sleeper.position.set(0.14, FLOOR + 0.3, -2.7);
     place.add(sleeper);
 
+    /**
+     * The other man, passing over. When the view lifts out of the body, a
+     * figure of light rises out of the ditch where his groundsheet lies flat,
+     * and goes up with it. Both of them go; neither goes alone. Light, not a
+     * body: the sheet stays empty, and nothing that was him is shown.
+     */
+    const comrade = figureOfLight(resources, { height: 1.7, color: 0xffe2b8, accent: 0xb9a07a, seed: 5.3 });
+    comrade.group.position.set(0.1, FLOOR, -2.84);
+    comrade.group.visible = false;
+    place.add(comrade.group);
+    const comradeGlow = volumetricGlow(resources, { radius: 1.3, color: 0xffe6c0, intensity: 0, softness: 2.2 });
+    place.add(comradeGlow.mesh);
+
     // --- what the ground does to the kit ------------------------------------
     //
     // The ground itself moving is half the grammar of a blast, and a camera that
@@ -1690,8 +1726,11 @@ export const deathSoldierScene: SceneDefinition = {
     heave(shaft, new Vector3(0.1, -0.44, 0.12), new Vector3(Math.PI / 2 - 0.3, 0, -0.5));
     heave(blade, new Vector3(0.14, 0, 0.1), new Vector3(0.2, 0, -0.4));
     // Three bags off the lip at one point along it, which is what breaks the
-    // clean seam the closing aerial used to show.
-    for (const index of [6, 7, 8] as const) {
+    // clean seam the closing aerial used to show. Four metres down from the
+    // groundsheet, not on it: bags 6-8 stand right over where the other man
+    // lies, and landing there they read as a figure under a caption that says
+    // there is nothing under it.
+    for (const index of [11, 12, 13] as const) {
       const bag = bags[index];
       if (!bag) {
         continue;
@@ -1910,6 +1949,8 @@ export const deathSoldierScene: SceneDefinition = {
      * raised, because here the ordering *is* the content.
      */
     let blastAt: number | undefined;
+    /** How far the other man's light has risen, for the probe. */
+    let comradeRise = 0;
     let holdBeganAt: number | undefined;
     let now = 0;
     /**
@@ -2170,6 +2211,7 @@ export const deathSoldierScene: SceneDefinition = {
         // safe to read on every frame of the scene.
         const since = blastAt === undefined ? 0 : elapsed - blastAt;
         const blast = overpressure(since, ARRIVAL_SECONDS);
+        cloud.update(blastAt === undefined ? undefined : since, elapsed);
 
         // Inside the plateau of the light — `whiteout` is at 1 from 0.12s to
         // 0.42s — which is the only stretch of this scene where the frame is
@@ -2268,6 +2310,24 @@ export const deathSoldierScene: SceneDefinition = {
         } else if (beat.id === 'above' || beat.id === 'after') {
           apart = 1;
         }
+
+        // The other man rises with him: out of the ditch as the view lifts,
+        // and on up beside it.
+        // He gets up first, while the view is still in the ditch: a figure of
+        // light standing up out of the empty groundsheet four feet away, in the
+        // middle of the frame. Then he goes up with the view.
+        const standing = beat.id === 'quiet' ? ease.inOut(Math.max(0, t - 0.25) / 0.75) : index > beatIndex('quiet') ? 1 : 0;
+        const rising = beat.id === 'lifting' ? ease.inOut(t) : beat.id === 'above' || beat.id === 'after' ? 1 : 0;
+        const onward = beat.id === 'above' ? ease.out(t) : beat.id === 'after' ? 1 : 0;
+        comrade.group.visible = standing > 0;
+        comrade.group.position.y = FLOOR + standing * 0.15 + rising * 2.5 + onward * 2.4;
+        comrade.group.position.z = -2.84 + onward * 1.6;
+        setU(comrade.material, 'uTime', elapsed);
+        setU(comrade.material, 'uResolve', Math.min(1, standing));
+        comradeGlow.mesh.position.set(comrade.group.position.x, comrade.group.position.y + 0.9, comrade.group.position.z);
+        comradeGlow.update(elapsed, context.camera);
+        setU(comradeGlow.material, 'uIntensity', standing * 0.9);
+        comradeRise = Math.max(standing * 0.5, rising);
 
         if (beat.id === 'sitting-down') {
           bodyDown = ease.inOut(t);
@@ -2541,6 +2601,15 @@ export const deathSoldierScene: SceneDefinition = {
             grace.take('onward');
           }
         }
+      },
+      probe() {
+        return {
+          cloudAge: cloud.state.age,
+          cloudHeight: cloud.state.capHeight,
+          surgeRadius: cloud.state.surgeRadius,
+          surgeReach: Math.hypot(GROUND_ZERO.x, GROUND_ZERO.z - 2),
+          comradeRise,
+        };
       },
       beat() {
         const state = director.state;
