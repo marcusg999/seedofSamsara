@@ -1,24 +1,11 @@
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  DirectionalLight,
-  Group,
-  HemisphereLight,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  PlaneGeometry,
-  PointLight,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import { Group, type Vector3 } from 'three';
 import type { SceneContext, SceneDefinition, SceneInstance } from '../scene';
 import { GRAMMAR } from '../systems/palette';
 import { Director, ease, type Beat } from '../systems/director';
-import { moteField, volumetricGlow } from '../systems/forms';
 import { setU } from '../systems/glsl';
 import { Overlay, type OverlayContent } from '../systems/overlay';
 import { exitOffers } from '../systems/exit-offers';
+import { buildKitchen } from '../systems/kitchen-set';
 
 /**
  * Vignette 5 — the heart attack. Lore bible § 5 (`L-ARREST-01`…`L-ARREST-05`).
@@ -512,304 +499,22 @@ export const deathHeartAttackScene: SceneDefinition = {
   exits: [{ id: 'onward', label: 'Let go', to: 'threshold.pronounced-dead' }],
   contentNotes: ['A death from a heart attack, from inside the body. No gore.'],
   create(context: SceneContext): SceneInstance {
-    const { resources, scene, rng } = context;
+    const { scene } = context;
     const room = new Group();
     scene.add(room);
 
     // A fresh pass through this kitchen decides for itself (see DECISION_SHARDS).
     context.soul.shards = context.soul.shards.filter((shard) => !DECISION_SHARDS.includes(shard));
 
-    // --- materials ---------------------------------------------------------
-    const wallMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x2a2429, roughness: 0.94, metalness: 0 }),
-    );
-    const floorMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x1d181c, roughness: 0.88, metalness: 0.02 }),
-    );
-    const woodMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.88, metalness: 0 }),
-    );
-    const tableMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x33261d, roughness: 0.82, metalness: 0 }),
-    );
-    const metalMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.34, metalness: 0.72 }),
-    );
-    const paperMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x9c8f78, roughness: 0.98, metalness: 0 }),
-    );
-    const ceramicMaterial = resources.track(
-      new MeshStandardMaterial({
-        color: 0xd8cec2,
-        roughness: 0.42,
-        metalness: 0.03,
-        // A touch of self-lit warmth: the second cup is the whole
-        // characterisation and must not disappear into the table's shadow.
-        emissive: 0x3a2a1c,
-        emissiveIntensity: 1,
-      }),
-    );
-
-    // --- shell -------------------------------------------------------------
-    const roomWidth = 5.4;
-    const roomDepth = 6.2;
-    const roomHeight = 2.7;
-
-    const floorGeometry = resources.track(new PlaneGeometry(roomWidth, roomDepth));
-    const floor = new Mesh(floorGeometry, floorMaterial);
-    floor.rotation.x = -Math.PI / 2;
-    room.add(floor);
-
-    const ceiling = new Mesh(floorGeometry, wallMaterial);
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.y = roomHeight;
-    room.add(ceiling);
-
-    const wallSideGeometry = resources.track(new PlaneGeometry(roomDepth, roomHeight));
-    const wallEndGeometry = resources.track(new PlaneGeometry(roomWidth, roomHeight));
-
-    const backWall = new Mesh(wallEndGeometry, wallMaterial);
-    backWall.position.set(0, roomHeight / 2, -roomDepth / 2);
-    room.add(backWall);
-
-    const frontWall = new Mesh(wallEndGeometry, wallMaterial);
-    frontWall.position.set(0, roomHeight / 2, roomDepth / 2);
-    frontWall.rotation.y = Math.PI;
-    room.add(frontWall);
-
-    const leftWall = new Mesh(wallSideGeometry, wallMaterial);
-    leftWall.position.set(-roomWidth / 2, roomHeight / 2, 0);
-    leftWall.rotation.y = Math.PI / 2;
-    room.add(leftWall);
-
-    const rightWall = new Mesh(wallSideGeometry, wallMaterial);
-    rightWall.position.set(roomWidth / 2, roomHeight / 2, 0);
-    rightWall.rotation.y = -Math.PI / 2;
-    room.add(rightWall);
-
-    // --- the window: the strongest shape in the room ------------------------
-    // Light does the composition here. The window is a hard, cool rectangle in a
-    // warm dim room, so the eye has somewhere to rest and the silhouettes read.
-    const windowGeometry = resources.track(new PlaneGeometry(1.5, 1.15));
-    const windowMaterial = resources.track(
-      new MeshStandardMaterial({
-        color: 0x8ab2d2,
-        emissive: 0x5d87ad,
-        emissiveIntensity: 1.1,
-        roughness: 1,
-      }),
-    );
-    const windowPane = new Mesh(windowGeometry, windowMaterial);
-    windowPane.position.set(0, 1.62, -roomDepth / 2 + 0.02);
-    room.add(windowPane);
-
-    const outside = volumetricGlow(resources, { radius: 1.3, color: 0x7ea8cc, intensity: 0.45, softness: 2.4 });
-    outside.mesh.position.set(0, 1.62, -roomDepth / 2 - 0.35);
-    room.add(outside.mesh);
-
-    const mullionGeometry = resources.track(new BoxGeometry(0.035, 1.18, 0.05));
-    const mullion = new Mesh(mullionGeometry, woodMaterial);
-    mullion.position.set(0, 1.62, -roomDepth / 2 + 0.05);
-    room.add(mullion);
-
-    const transomGeometry = resources.track(new BoxGeometry(1.54, 0.035, 0.05));
-    const transom = new Mesh(transomGeometry, woodMaterial);
-    transom.position.set(0, 1.62, -roomDepth / 2 + 0.05);
-    room.add(transom);
-
-    // --- counter, table, chairs --------------------------------------------
-    const counterGeometry = resources.track(new BoxGeometry(roomWidth - 0.6, 0.9, 0.62));
-    const counter = new Mesh(counterGeometry, woodMaterial);
-    counter.position.set(0, 0.45, -roomDepth / 2 + 0.45);
-    room.add(counter);
-
-    const tableTopGeometry = resources.track(new BoxGeometry(1.5, 0.06, 0.95));
-    const tableTop = new Mesh(tableTopGeometry, tableMaterial);
-    tableTop.position.set(0.1, 0.76, 0.75);
-    room.add(tableTop);
-
-    const legGeometry = resources.track(new BoxGeometry(0.07, 0.76, 0.07));
-    for (const [x, z] of [
-      [-0.58, 0.36],
-      [0.78, 0.36],
-      [-0.58, 1.14],
-      [0.78, 1.14],
-    ] as const) {
-      const leg = new Mesh(legGeometry, woodMaterial);
-      leg.position.set(x + 0.1, 0.38, z);
-      room.add(leg);
-    }
-
-    const chairSeatGeometry = resources.track(new BoxGeometry(0.46, 0.05, 0.46));
-    const chairBackGeometry = resources.track(new BoxGeometry(0.46, 0.52, 0.05));
-    for (const [x, z, facing] of [
-      [-0.55, 0.75, Math.PI / 2],
-      [0.78, 0.75, -Math.PI / 2],
-    ] as const) {
-      const chair = new Group();
-      const seat = new Mesh(chairSeatGeometry, woodMaterial);
-      seat.position.y = 0.46;
-      chair.add(seat);
-      const back = new Mesh(chairBackGeometry, woodMaterial);
-      back.position.set(0, 0.72, -0.2);
-      chair.add(back);
-      for (const [lx, lz] of [
-        [-0.19, -0.19],
-        [0.19, -0.19],
-        [-0.19, 0.19],
-        [0.19, 0.19],
-      ] as const) {
-        const leg = new Mesh(legGeometry, woodMaterial);
-        leg.position.set(lx, 0.23, lz);
-        leg.scale.y = 0.6;
-        chair.add(leg);
-      }
-      chair.position.set(x, 0, z);
-      chair.rotation.y = facing;
-      room.add(chair);
-    }
-
-    // --- the life in the room ----------------------------------------------
-    // Two cups. The second one is the whole characterisation.
-    const cupGeometry = resources.track(new CylinderGeometry(0.045, 0.038, 0.09, 18, 1, true));
-    const cupA = new Mesh(cupGeometry, ceramicMaterial);
-    cupA.position.set(-0.26, 0.84, 0.66);
-    room.add(cupA);
-    const cupB = new Mesh(cupGeometry, ceramicMaterial);
-    cupB.position.set(0.46, 0.84, 0.84);
-    room.add(cupB);
-
-    // A child's drawing, pinned up. Read as a shape, never detailed.
-    const drawingGeometry = resources.track(new PlaneGeometry(0.3, 0.38));
-    const drawing = new Mesh(drawingGeometry, paperMaterial);
-    drawing.position.set(-1.86, 1.42, -roomDepth / 2 + 0.03);
-    drawing.rotation.z = 0.04;
-    room.add(drawing);
-
-    // The kettle, which outlasts him.
-    const kettleGeometry = resources.track(new CylinderGeometry(0.1, 0.12, 0.2, 20));
-    const kettle = new Mesh(kettleGeometry, metalMaterial);
-    kettle.position.set(-1.1, 1.0, -roomDepth / 2 + 0.42);
-    room.add(kettle);
-
-    const steam = moteField(resources, rng.stream('steam'), {
-      count: 90,
-      radius: 0.3,
-      color: 0xd8d2c8,
-      size: 0.022,
-    });
-    steam.points.position.copy(kettle.position).add(new Vector3(0, 0.22, 0));
-    room.add(steam.points);
-
-    // The answering machine, with her message still on it.
-    //
-    // The one object added to this room, and it is added because the life review
-    // of this life is the call he did not return. Without it the vignette's
-    // unfinished business exists only in a later scene's caption; with it, it is
-    // a light blinking on a counter in front of the player eleven seconds after
-    // they arrive, and they can do something about it.
-    //
-    // Read as a shape and a red dot. Nothing is written on it, there are no
-    // buttons, and it is never the subject of the frame.
-    const machineBodyGeometry = resources.track(new BoxGeometry(0.21, 0.055, 0.14));
-    const machineMaterial = resources.track(
-      new MeshStandardMaterial({ color: 0x24201f, roughness: 0.62, metalness: 0.08 }),
-    );
-    const machine = new Mesh(machineBodyGeometry, machineMaterial);
-    machine.position.set(0.86, 0.928, -roomDepth / 2 + 0.5);
-    machine.rotation.y = -0.22;
-    room.add(machine);
-
-    const handsetGeometry = resources.track(new BoxGeometry(0.175, 0.042, 0.05));
-    const handset = new Mesh(handsetGeometry, machineMaterial);
-    handset.position.set(machine.position.x, 0.975, machine.position.z - 0.01);
-    handset.rotation.y = machine.rotation.y;
-    room.add(handset);
-
-    // The light itself is its own emitter, for the same reason the bulb is: a lit
-    // material would read as a dark speck in the middle of its own halo.
-    const ledGeometry = resources.track(new SphereGeometry(0.022, 12, 8));
-    const ledMaterial = resources.track(new MeshBasicMaterial({ color: 0xff4a32 }));
-    const led = new Mesh(ledGeometry, ledMaterial);
-    led.position.set(machine.position.x + 0.07, 0.968, machine.position.z + 0.08);
-    room.add(led);
-
-    const ledGlow = volumetricGlow(resources, { radius: 0.08, color: 0xff5c3c, intensity: 0.9, softness: 2.2 });
-    ledGlow.mesh.position.copy(led.position);
-    room.add(ledGlow.mesh);
-
-    /**
-     * What he is looking at, as light rather than as a camera move.
-     *
-     * The rig's path through this vignette is authored — it stands, it goes down,
-     * it rolls onto the floor — and a choice that fought it for the camera would
-     * wreck the one thing the beats are for. So attention is shown the way this
-     * room shows everything else: a little more light on the thing he has
-     * fixed on. One sprite, reused by every pick, moved to whichever object was
-     * chosen. It costs no post pass (CLAUDE.md: the stack here is already most
-     * of the frame).
-     */
-    const regardGlow = volumetricGlow(resources, { radius: 0.34, color: 0xffd9a4, intensity: 0, softness: 2.5 });
-    regardGlow.mesh.visible = false;
-    room.add(regardGlow.mesh);
+    // --- the set -----------------------------------------------------------
+    // The room, its light and its motion are built in `systems/kitchen-set.ts`.
+    // What the story below reaches back into is handed out under the names it
+    // has always used, so none of the story logic changes with the set.
+    const kitchen = buildKitchen(context, room);
+    const { cupB, bulbGlow, outside, ledGlow, ledMaterial, regardGlow, steam } = kitchen;
 
     /** Where attention can land, in room space. All of it was already here. */
-    const REGARD: Record<RegardId, Vector3> = {
-      cups: new Vector3(0.46, 0.9, 0.84),
-      phone: new Vector3(led.position.x, led.position.y, led.position.z),
-      // The chair's back, not its seat: the seat is tucked under the table top
-      // and a glow there is drawn behind it, which looks like nothing at all.
-      chair: new Vector3(0.98, 0.92, 0.75),
-      drawing: new Vector3(-1.86, 1.42, -roomDepth / 2 + 0.1),
-      window: new Vector3(0, 1.62, -roomDepth / 2 + 0.18),
-    };
-
-    // --- light -------------------------------------------------------------
-    const bulbGlow = volumetricGlow(resources, { radius: 0.3, color: 0xffcf96, intensity: 0.7, softness: 2.6 });
-    bulbGlow.mesh.position.set(0.1, 2.1, 0.75);
-    room.add(bulbGlow.mesh);
-
-    // The light source has to be its own emitter. A standard material with the
-    // point light inside it receives no light on its outer faces and renders as a
-    // black disc in the middle of its own glow.
-    const bulbShadeGeometry = resources.track(new SphereGeometry(0.05, 16, 12));
-    const bulbMaterial = resources.track(new MeshBasicMaterial({ color: 0xffe2b4 }));
-    const bulb = new Mesh(bulbShadeGeometry, bulbMaterial);
-    bulb.position.copy(bulbGlow.mesh.position);
-    room.add(bulb);
-
-    const bulbLight = new PointLight(0xffc78a, 11, 10, 2);
-    bulbLight.position.copy(bulbGlow.mesh.position);
-    room.add(bulbLight);
-    resources.onDispose(() => {
-      bulbLight.dispose();
-    });
-
-    // Bounce: a dim warm floor-up and cool ceiling-down pair, so surfaces away
-    // from the bulb still carry shape instead of going to pure black.
-    const bounce = new HemisphereLight(0x6d7f99, 0x4a3328, 0.55);
-    room.add(bounce);
-    resources.onDispose(() => {
-      bounce.dispose();
-    });
-
-    // A second practical under the counter, which gives the back of the room
-    // depth and keeps the kettle readable.
-    const counterLight = new PointLight(0xffb570, 2.2, 4.5, 2);
-    counterLight.position.set(-1.1, 1.22, -roomDepth / 2 + 0.7);
-    room.add(counterLight);
-    resources.onDispose(() => {
-      counterLight.dispose();
-    });
-
-    const windowLight = new DirectionalLight(0x8fb6d8, 1.35);
-    windowLight.position.set(0.2, 3.2, -6);
-    windowLight.target.position.set(0, 0.8, 1);
-    room.add(windowLight);
-    room.add(windowLight.target);
-    resources.onDispose(() => {
-      windowLight.dispose();
-    });
+    const REGARD: Record<RegardId, Vector3> = { ...kitchen.anchors };
 
     // --- state -------------------------------------------------------------
     const director = new Director(BEATS);
@@ -975,6 +680,7 @@ export const deathHeartAttackScene: SceneDefinition = {
         ledGlow.update(elapsed, context.camera);
         regardGlow.update(elapsed, context.camera);
         steam.drift(delta, elapsed);
+        kitchen.update(delta, elapsed);
 
         // --- the questions, cued on the clock -----------------------------
         //

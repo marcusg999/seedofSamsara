@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 
 /**
  * Renderer setup, per CLAUDE.md § three.js discipline:
@@ -106,6 +106,19 @@ export function createRenderer(canvas: HTMLCanvasElement, options: { readable?: 
   });
   renderer.setPixelRatio(capDevicePixelRatio());
   renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false);
+  // Shadows, available to every scene but paid for only by a light that casts
+  // one: three skips the shadow pass entirely when no light has castShadow set,
+  // so turning the map on here costs the scenes that do not use it nothing.
+  //
+  // PCFShadowMap with a radius, not PCFSoftShadowMap: three has been retiring
+  // the soft variant, and a deprecation notice is console noise the gate is
+  // right to be suspicious of. A blurred PCF edge is the same look.
+  //
+  // It is enabled once, at creation, and never toggled. Flipping it later would
+  // change the program every lit material compiles to and force them all to
+  // rebuild mid-scene.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(60, aspectOf(canvas), 0.1, 2000);
@@ -141,16 +154,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: { readable?: 
     // to rebuild here beyond restoring size and pixel ratio.
   };
 
-  const describeRenderer = (): string => {
-    const gl = renderer.getContext();
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    if (!info) {
-      return 'unknown';
-    }
-    const vendor = String(gl.getParameter(info.UNMASKED_VENDOR_WEBGL) ?? '');
-    const device = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '');
-    return `${vendor} ${device}`.trim() || 'unknown';
-  };
+  const describeRenderer = (): string => describeGl(renderer);
 
   canvas.addEventListener('webglcontextlost', onContextLost, false);
   canvas.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -190,7 +194,7 @@ export function createRenderer(canvas: HTMLCanvasElement, options: { readable?: 
       };
     },
     isSoftwareRenderer() {
-      return /swiftshader|software|llvmpipe|basic render/i.test(describeRenderer());
+      return isSoftwareGl(renderer);
     },
     rendererDescription: describeRenderer,
     resize(width, height) {
@@ -284,4 +288,30 @@ function aspectOf(canvas: HTMLCanvasElement): number {
   const width = canvas.clientWidth || 1;
   const height = canvas.clientHeight || 1;
   return width / height;
+}
+
+/** The GPU behind a renderer, as the driver names it, or 'unknown'. */
+export function describeGl(renderer: WebGLRenderer): string {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  if (!info) {
+    return 'unknown';
+  }
+  const vendor = String(gl.getParameter(info.UNMASKED_VENDOR_WEBGL) ?? '');
+  const device = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '');
+  return `${vendor} ${device}`.trim() || 'unknown';
+}
+
+/**
+ * Whether WebGL is a software rasteriser — the gate's SwiftShader, or a machine
+ * without a usable GPU.
+ *
+ * Exported so a scene can choose a QUALITY TIER from it. A tier may change
+ * sizes and counts (shadow-map resolution, particle numbers); it must never
+ * change which shaders exist. If the software tier skipped a shader, the gate —
+ * which always runs on software — would stop compiling it, and a broken program
+ * would ship to every real GPU without a single failing test.
+ */
+export function isSoftwareGl(renderer: WebGLRenderer): boolean {
+  return /swiftshader|software|llvmpipe|basic render/i.test(describeGl(renderer));
 }
