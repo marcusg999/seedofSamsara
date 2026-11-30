@@ -36,7 +36,6 @@
  */
 import {
   AdditiveBlending,
-  CanvasTexture,
   CircleGeometry,
   Color,
   CylinderGeometry,
@@ -53,7 +52,6 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   PointLight,
-  RepeatWrapping,
   ShaderMaterial,
   SphereGeometry,
   SpotLight,
@@ -70,6 +68,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SceneContext } from '../scene';
+import { canvas2d, dusk, plaster, speckle, toTexture, woodGrain } from './set-textures';
 import type { Rng } from '../rng';
 import { isSoftwareGl } from '../renderer';
 import { moteField, volumetricGlow } from './forms';
@@ -117,38 +116,6 @@ const TABLETOP = 0.785;
 
 // --- procedural textures -----------------------------------------------------
 
-function canvas2d(size: number, height = size): { ctx: CanvasRenderingContext2D; el: HTMLCanvasElement } {
-  const el = document.createElement('canvas');
-  el.width = size;
-  el.height = height;
-  const ctx = el.getContext('2d');
-  if (!ctx) {
-    throw new Error('2D canvas unavailable for kitchen textures');
-  }
-  return { ctx, el };
-}
-
-function toTexture(el: HTMLCanvasElement, repeat?: Vector2): CanvasTexture {
-  const texture = new CanvasTexture(el);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  if (repeat) {
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-    texture.repeat.copy(repeat);
-  }
-  return texture;
-}
-
-/** Sprinkle seeded speckle over a canvas — wear, dust, the grain of a surface. */
-function speckle(ctx: CanvasRenderingContext2D, rng: Rng, w: number, h: number, count: number, alpha: number): void {
-  for (let i = 0; i < count; i += 1) {
-    const v = rng.range(0, 1) > 0.5 ? 255 : 0;
-    ctx.fillStyle = `rgba(${String(v)},${String(v)},${String(v)},${String(rng.range(0, alpha))})`;
-    ctx.fillRect(rng.range(0, w), rng.range(0, h), rng.range(0.6, 1.8), rng.range(0.6, 1.8));
-  }
-}
-
 /** Old two-tone linoleum: the floor of every rented kitchen of a certain age. */
 function linoleum(rng: Rng): HTMLCanvasElement {
   const { ctx, el } = canvas2d(256);
@@ -170,31 +137,6 @@ function linoleum(rng: Rng): HTMLCanvasElement {
   return el;
 }
 
-/** Wood grain: warm stripes that wander, with a few knots. */
-function woodGrain(rng: Rng, base: string): HTMLCanvasElement {
-  const { ctx, el } = canvas2d(256);
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 70; i += 1) {
-    const y0 = rng.range(0, 256);
-    ctx.strokeStyle = `rgba(30,16,8,${String(rng.range(0.05, 0.22))})`;
-    ctx.lineWidth = rng.range(0.5, 2.4);
-    ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= 256; x += 16) {
-      ctx.lineTo(x, y0 + Math.sin(x * 0.03 + i) * rng.range(1, 4));
-    }
-    ctx.stroke();
-  }
-  for (let k = 0; k < 3; k += 1) {
-    ctx.fillStyle = 'rgba(40,20,10,0.35)';
-    ctx.beginPath();
-    ctx.ellipse(rng.range(20, 236), rng.range(20, 236), rng.range(3, 7), rng.range(1.5, 3), 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  speckle(ctx, rng, 256, 256, 600, 0.08);
-  return el;
-}
 
 /** Square splashback tiles, a little uneven, with grout gone grey. */
 function tiles(rng: Rng): HTMLCanvasElement {
@@ -214,14 +156,6 @@ function tiles(rng: Rng): HTMLCanvasElement {
   return el;
 }
 
-/** Plaster: almost flat, with the faint unevenness that keeps a wall from looking printed. */
-function plaster(rng: Rng, base: string): HTMLCanvasElement {
-  const { ctx, el } = canvas2d(128);
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 128, 128);
-  speckle(ctx, rng, 128, 128, 1400, 0.05);
-  return el;
-}
 
 /** A rag rug, in the colours of somebody else's taste a long time ago. */
 function rug(rng: Rng): HTMLCanvasElement {
@@ -259,43 +193,6 @@ function clockFace(): HTMLCanvasElement {
   return el;
 }
 
-/**
- * The evening outside: a dusk gradient over a row of other flats, some of their
- * windows lit. Other people's evenings, going on — which is what this room's
- * window has always shown him.
- */
-function dusk(rng: Rng): HTMLCanvasElement {
-  const { ctx, el } = canvas2d(512, 384);
-  const sky = ctx.createLinearGradient(0, 0, 0, 384);
-  sky.addColorStop(0, '#1d2c4a');
-  sky.addColorStop(0.55, '#3d5c80');
-  sky.addColorStop(1, '#7d97ad');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 512, 384);
-  // A few stars, high up where the gradient is darkest.
-  for (let i = 0; i < 40; i += 1) {
-    ctx.fillStyle = `rgba(230,236,255,${String(rng.range(0.2, 0.7))})`;
-    ctx.fillRect(rng.range(0, 512), rng.range(0, 120), 1.2, 1.2);
-  }
-  let x = 0;
-  while (x < 512) {
-    const bw = rng.range(50, 120);
-    const bh = rng.range(110, 240);
-    ctx.fillStyle = '#141a26';
-    ctx.fillRect(x, 384 - bh, bw, bh);
-    for (let wy = 384 - bh + 14; wy < 374; wy += 20) {
-      for (let wx = x + 8; wx < x + bw - 12; wx += 18) {
-        if (rng.range(0, 1) < 0.32) {
-          const warm = rng.range(0, 1) < 0.8;
-          ctx.fillStyle = warm ? `rgba(255,${String(Math.round(rng.range(180, 215)))},120,0.9)` : 'rgba(170,200,255,0.75)';
-          ctx.fillRect(wx, wy, 8, 10);
-        }
-      }
-    }
-    x += bw + rng.range(4, 20);
-  }
-  return el;
-}
 
 // --- geometry helpers --------------------------------------------------------
 

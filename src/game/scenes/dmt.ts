@@ -25,6 +25,8 @@ import { NOISE, setU } from '../systems/glsl';
 import { Overlay, type OverlayContent } from '../systems/overlay';
 import { recordUnlock } from '../systems/incarnation';
 import { hyperspacePhantoms, roomPhantoms } from './dmt-phantoms';
+import { furnishFlat } from '../systems/flat-set';
+import { dusk, plaster, rolledPaint, toTexture, woodGrain } from '../systems/set-textures';
 
 /**
  * Vignette 7 and the thread it opens: `death.dmt`, `dmt.hyperspace`,
@@ -140,7 +142,9 @@ function buildFlat(context: SceneContext): {
         ${NOISE}
 
         void main() {
-          vec2 q = vWorld.xz * 2.3;
+          // A smaller motif than it was: at 2.3 per metre the pattern swamped
+          // half of every frame and read louder than the room.
+          vec2 q = vWorld.xz * 4.6;
 
           // The breathing. At fold 0 this term is zero and the pattern is a
           // pattern; as the fold rises the weave starts to move against itself,
@@ -180,7 +184,8 @@ function buildFlat(context: SceneContext): {
 
   // --- shell -------------------------------------------------------------
   const ceilingMaterial = resources.track(
-    new MeshStandardMaterial({ color: 0x241f26, roughness: 0.95, metalness: 0 }),
+    // A ceiling you can see: at 0x241f26 it read as open night sky.
+    new MeshStandardMaterial({ color: 0x4a4048, roughness: 0.95, metalness: 0, map: resources.track(toTexture(plaster(rng.stream('ceiling'), '#e8e2d8'))) }),
   );
   const ceiling = new Mesh(floorGeometry, ceilingMaterial);
   ceiling.rotation.x = Math.PI / 2;
@@ -188,7 +193,7 @@ function buildFlat(context: SceneContext): {
   group.add(ceiling);
 
   const plainWall = resources.track(
-    new MeshStandardMaterial({ color: 0x2b242b, roughness: 0.93, metalness: 0 }),
+    new MeshStandardMaterial({ color: 0x3d3439, roughness: 0.93, metalness: 0, map: resources.track(toTexture(plaster(rng.stream('walls'), '#e8e2d6'))) }),
   );
 
   const sideGeometry = resources.track(new PlaneGeometry(depth, height));
@@ -213,10 +218,10 @@ function buildFlat(context: SceneContext): {
   // the way up a wall, and the fact that it has been there since April.
   const paintedHeight = 1.5;
   const freshMaterial = resources.track(
-    new MeshStandardMaterial({ color: 0x4e6a5e, roughness: 0.72, metalness: 0 }),
+    new MeshStandardMaterial({ color: 0x4e6a5e, roughness: 0.72, metalness: 0, map: resources.track(toTexture(rolledPaint(rng.stream('fresh-paint')))) }),
   );
   const oldMaterial = resources.track(
-    new MeshStandardMaterial({ color: 0x6e6356, roughness: 0.95, metalness: 0 }),
+    new MeshStandardMaterial({ color: 0x6e6356, roughness: 0.95, metalness: 0, map: resources.track(toTexture(plaster(rng.stream('old-paint'), '#e2dccf'))) }),
   );
   const freshGeometry = resources.track(new PlaneGeometry(width, paintedHeight));
   const fresh = new Mesh(freshGeometry, freshMaterial);
@@ -245,7 +250,7 @@ function buildFlat(context: SceneContext): {
 
   // --- the doorframe, and the marks on it --------------------------------
   const frameMaterial = resources.track(
-    new MeshStandardMaterial({ color: 0x8c8378, roughness: 0.84, metalness: 0 }),
+    new MeshStandardMaterial({ color: 0xb8a690, roughness: 0.8, metalness: 0, map: resources.track(toTexture(woodGrain(rng.stream('frame'), '#9a8064'))) }),
   );
   const jambGeometry = resources.track(new BoxGeometry(0.08, 2.05, 0.1));
   for (const x of [0.62, 1.62] as const) {
@@ -294,10 +299,13 @@ function buildFlat(context: SceneContext): {
   const paneGeometry = resources.track(new PlaneGeometry(1.5, 1.2));
   const paneMaterial = resources.track(
     new MeshStandardMaterial({
-      color: 0x7a6ea8,
-      emissive: 0x4e4682,
+      color: 0xc8c4d8,
+      emissive: 0x8a86a8,
       emissiveIntensity: 1.2,
       roughness: 1,
+      // The street outside, rather than a flat purple slab.
+      map: resources.track(toTexture(dusk(rng.stream('street')))),
+      emissiveMap: resources.track(toTexture(dusk(rng.stream('street')))),
     }),
   );
   const pane = new Mesh(paneGeometry, paneMaterial);
@@ -343,7 +351,8 @@ function buildFlat(context: SceneContext): {
     lampLight.dispose();
   });
 
-  const bounce = new HemisphereLight(0x6a5f96, 0x3a2c26, 0.5);
+  // Enough fill that the room's contents read away from the lamp.
+  const bounce = new HemisphereLight(0x7a70a6, 0x4a3a30, 0.95);
   group.add(bounce);
   resources.onDispose(() => {
     bounce.dispose();
@@ -352,6 +361,18 @@ function buildFlat(context: SceneContext): {
   const windowLight = new DirectionalLight(0x8e7fc4, 1.1);
   windowLight.position.set(-6, 3, -1);
   windowLight.target.position.set(0.6, 1, -1.8);
+  // The one light that casts: the street through the window lays the
+  // furniture's shadows across the carpet and up the far wall.
+  windowLight.castShadow = true;
+  windowLight.shadow.mapSize.set(1024, 1024);
+  windowLight.shadow.camera.left = -4;
+  windowLight.shadow.camera.right = 4;
+  windowLight.shadow.camera.top = 4;
+  windowLight.shadow.camera.bottom = -4;
+  windowLight.shadow.bias = -0.0008;
+
+  // Somebody's room rather than a box (`systems/flat-set.ts`).
+  furnishFlat(resources, rng.stream('furnishing'), group, { width, depth, height, paintedHeight, lamp: [lamp.x, lamp.y, lamp.z] });
   group.add(windowLight);
   group.add(windowLight.target);
   resources.onDispose(() => {
@@ -506,7 +527,8 @@ function buildFlat(context: SceneContext): {
       veil.update(elapsed);
       outside.update(elapsed, context.camera);
       lampGlow.update(elapsed, context.camera);
-      setU(lampGlow.material, 'uIntensity', 1.05 + fold * 0.9);
+      // A warm pool rather than a blown-out blob that clips the chair beside it.
+      setU(lampGlow.material, 'uIntensity', 0.42 + fold * 0.9);
       dust.drift(delta, elapsed);
 
       for (const ring of rings) {
@@ -522,7 +544,7 @@ function buildFlat(context: SceneContext): {
       oldMaterial.emissive.setHex(0x2a2018);
       oldMaterial.emissiveIntensity = lit * 1.2;
       paneMaterial.emissiveIntensity = 1.2 + lit * 1.4;
-      lampLight.intensity = 13 + lit * 8;
+      lampLight.intensity = 9 + lit * 8;
     },
   };
 }

@@ -18,6 +18,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
   Vector3,
   type Camera,
 } from 'three';
@@ -31,6 +32,8 @@ import { NOISE, setU } from '../systems/glsl';
 import { choiceQueue } from '../systems/choice-queue';
 import { exitOffers } from '../systems/exit-offers';
 import { groundHeave, overpressure } from '../systems/overpressure';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { burlap, canvasCloth, chippedPaint, cutEarth, foliage, soil, toTexture } from '../systems/set-textures';
 import type { OverlayContent } from '../systems/overlay';
 
 /**
@@ -1072,6 +1075,12 @@ function orchard(
       emissiveIntensity: 0,
     }),
   );
+  // Leaves rather than a flat-shaded ball: a dappled tint, and the same map
+  // on the emission so the canopies keep their structure when the light
+  // arrives instead of going to one flat value.
+  const leaves = tracker.track(toTexture(foliage(rng.stream('leaves')), new Vector2(3, 3)));
+  canopyMaterial.map = leaves;
+  canopyMaterial.emissiveMap = leaves;
 
   const trunks = new InstancedMesh(trunkGeometry, trunkMaterial, count);
   const canopies = new InstancedMesh(canopyGeometry, canopyMaterial, count);
@@ -1343,7 +1352,35 @@ export const deathSoldierScene: SceneDefinition = {
      * emissive and it is driven from its own base a few lines below, so that
      * this list can stay a plain "set them all to the same number".
      */
+    // Surface, not just colour (`systems/set-textures.ts`). Each map is painted
+    // near white, so it adds structure without moving the albedos the ditch
+    // was tuned to; and each is also the material's emissive map, so when
+    // the light arrives from no direction the surfaces keep their grain while
+    // they go white rather than flattening.
+    const surface = (material: MeshStandardMaterial, canvas: HTMLCanvasElement, repeat: Vector2): void => {
+      const texture = resources.track(toTexture(canvas, repeat));
+      material.map = texture;
+      material.emissiveMap = texture;
+    };
+    const tex = rng.stream('surfaces');
+    surface(earthMaterial, soil(tex), new Vector2(70, 140));
+    surface(cutEarthMaterial, cutEarth(tex), new Vector2(260, 0.7));
+    surface(bagMaterial, burlap(tex), new Vector2(4, 3));
+    surface(clothMaterial, canvasCloth(tex), new Vector2(2, 2));
+    surface(paintedMaterial, chippedPaint(tex), new Vector2(1, 1));
+    surface(sheetMaterial, canvasCloth(tex), new Vector2(3, 3));
+    // Grass on the lip and fruit fallen under the rows.
+    const grassMaterial = resources.track(
+      // Dry and dusty, late in the season: bright green read as toy trees.
+      new MeshStandardMaterial({ color: 0x6e6a4a, roughness: 0.95, metalness: 0, emissive: 0x6e6a4a, emissiveIntensity: 0 }),
+    );
+    const fruitMaterial = resources.track(
+      new MeshStandardMaterial({ color: 0xa8653e, roughness: 0.7, metalness: 0, emissive: 0xa8653e, emissiveIntensity: 0 }),
+    );
+
     const flashable: MeshStandardMaterial[] = [
+      grassMaterial,
+      fruitMaterial,
       earthMaterial,
       cutEarthMaterial,
       bagMaterial,
@@ -1396,7 +1433,8 @@ export const deathSoldierScene: SceneDefinition = {
     // Filled bags on the lip, which is what gives the near frame a silhouette
     // against a sky that is the brightest thing in it. Somebody dug this and
     // then stacked what came out of it.
-    const bagGeometry = resources.track(new BoxGeometry(0.46, 0.17, 0.3));
+    // Rounded: filled sacks slump; boxes read as crates.
+    const bagGeometry = resources.track(new RoundedBoxGeometry(0.46, 0.17, 0.3, 2, 0.035));
     /** Kept, because three of them go off the lip when the ground moves. */
     const bags: Mesh[] = [];
     for (let index = 0; index < 14; index += 1) {
@@ -1411,6 +1449,70 @@ export const deathSoldierScene: SceneDefinition = {
       bag.rotation.z = rng.range(-0.06, 0.06);
       place.add(bag);
       bags.push(bag);
+    }
+
+    // --- spoil, grass, fallen fruit -------------------------------------------
+    {
+      const m = new Matrix4();
+      const q = new Quaternion();
+      const e = new Euler();
+      const one = new Vector3(1, 1, 1);
+      const at = new Vector3();
+
+      // Spoil: the earth that came out of the ditch, banked in low uneven
+      // mounds behind the bags on both lips. It is what says *dug* — the first
+      // pass lined the walls with planks instead and a blind critic saw a
+      // fenced boardwalk, not a ditch.
+      const spoilGeometry = resources.track(new SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2));
+      const spoilCount = 2 * 34;
+      const spoil = new InstancedMesh(spoilGeometry, earthMaterial, spoilCount);
+      const spoilScale = new Vector3();
+      let sp = 0;
+      for (const side of [-1, 1] as const) {
+        for (let k = 0; k < 34; k += 1) {
+          at.set(side * (DITCH_HALF_WIDTH + 0.85 + rng.range(-0.15, 0.25)), -0.02, 3 - k * 1.25 + rng.range(-0.3, 0.3));
+          e.set(0, rng.range(0, Math.PI), 0);
+          q.setFromEuler(e);
+          spoilScale.set(rng.range(0.55, 0.85), rng.range(0.22, 0.4), rng.range(0.8, 1.2));
+          m.compose(at, q, spoilScale);
+          spoil.setMatrixAt(sp, m);
+          sp += 1;
+        }
+      }
+      place.add(spoil);
+
+      const grassGeometry = resources.track(new CylinderGeometry(0.0, 0.016, 0.16, 3, 1));
+      grassGeometry.translate(0, 0.08, 0);
+      const grassCount = 1400;
+      const grass = new InstancedMesh(grassGeometry, grassMaterial, grassCount);
+      const scale = new Vector3();
+      for (let g = 0; g < grassCount; g += 1) {
+        const side = g % 2 === 0 ? -1 : 1;
+        const onLip = g < 1000;
+        at.set(
+          side * (onLip ? DITCH_HALF_WIDTH + rng.range(0.02, 0.9) : rng.range(1.2, 12)),
+          0,
+          onLip ? rng.range(-34, 4) : rng.range(-40, 6),
+        );
+        e.set(rng.range(-0.35, 0.35), rng.range(0, Math.PI * 2), rng.range(-0.35, 0.35));
+        q.setFromEuler(e);
+        const h = rng.range(0.5, 1.5);
+        scale.set(0.6, h, 0.6);
+        m.compose(at, q, scale);
+        grass.setMatrixAt(g, m);
+      }
+      place.add(grass);
+
+      const fruitGeometry = resources.track(new SphereGeometry(0.045, 8, 6));
+      const fruitCount = 140;
+      const fruit = new InstancedMesh(fruitGeometry, fruitMaterial, fruitCount);
+      const rowsNear = [-6.0, -2.6, 2.6, 6.0, -9.4, 9.4];
+      for (let f = 0; f < fruitCount; f += 1) {
+        at.set(rng.pick(rowsNear) + rng.range(-1.2, 1.2), 0.035, rng.range(-60, 6));
+        m.compose(at, q.identity(), one);
+        fruit.setMatrixAt(f, m);
+      }
+      place.add(fruit);
     }
 
     // --- the orchard -------------------------------------------------------
