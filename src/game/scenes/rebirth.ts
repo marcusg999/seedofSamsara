@@ -1,10 +1,11 @@
-import { Group, PlaneGeometry, Mesh, ShaderMaterial, AdditiveBlending, Color } from 'three';
+import { Group, PlaneGeometry, Mesh, MeshBasicMaterial, OctahedronGeometry, ShaderMaterial, TorusGeometry, AdditiveBlending, Color } from 'three';
 import type { SceneContext, SceneDefinition, SceneInstance } from '../scene';
 import { Director, ease, type Beat } from '../systems/director';
 import { airShell, moteField, radianceShell, volumetricGlow } from '../systems/forms';
 import { NOISE, setU } from '../systems/glsl';
 import { RELEASE_SECONDS, ThresholdPrompt } from './threshold-early';
 import { exitOffers } from '../systems/exit-offers';
+import { lightRibs, lightStreams, radiantCore } from '../systems/radiance';
 import {
   crossRiver,
   loadIncarnation,
@@ -291,20 +292,54 @@ export const rebirthScene: SceneDefinition = {
     radiance.setIntensity(0.26);
     scene.add(radiance.mesh);
 
-    // The door: a narrowing of light. Nothing on the other side is shown,
-    // because nothing on the other side is remembered.
+    // The door, at the far end of the passage: a narrowing of light. Nothing on
+    // the other side is shown, because nothing on the other side is remembered.
     const door = volumetricGlow(resources, { radius: 2.6, color: 0xfff2e0, intensity: 1.4, softness: 1.7 });
-    door.mesh.position.set(0, 1.0, -9);
+    door.mesh.position.set(0, 1.5, -40);
     scene.add(door.mesh);
 
     const motes = moteField(resources, context.rng.stream('rebirth'), {
-      count: 1400,
+      count: 900,
       radius: 13,
       color: 0xffe0c0,
-      size: 0.17,
+      size: 0.12,
     });
     scene.add(motes.points);
 
+    /**
+     * The soul, as what the game is named for: a seed of light, small and very
+     * bright, the same radiant the Threshold was made of, seen now from the
+     * other side. Everything this scene says, it says to the seed.
+     */
+    const SEED_AT = { x: 0, y: 1.45, z: -4.2 };
+    const seed = radiantCore(resources, { radius: 1.5, color: 0xfff0dc, accent: 0xffb8a8, seed: 7.7 });
+    seed.mesh.position.set(SEED_AT.x, SEED_AT.y, SEED_AT.z);
+    scene.add(seed.mesh);
+
+    /**
+     * The passage it goes into: ribs of warm light, rose near and gold far, in
+     * time with a slow heartbeat that is not its own. The Threshold's passage
+     * ran toward the light; this one runs toward a body.
+     */
+    const passage = lightRibs(resources, { count: 44, start: -5.5, length: 34, radius: 2.4, near: 0x9a3a4e, far: 0xffd6ae });
+    scene.add(passage.mesh);
+    const current = lightStreams(resources, context.rng.stream('rebirth-current'), {
+      strands: 5, perStrand: 50, start: -3, length: 36, radius: 1.6, color: 0xffd8b8, accent: 0xff9a9a,
+    });
+    scene.add(current.points);
+
+    // The door itself: a ring of warm light at the mouth of the passage that the
+    // seed goes through. Without it the passage was a few faint rings and a
+    // blind critic saw no door at all.
+    const doorRing = new Mesh(
+      resources.track(new TorusGeometry(2.1, 0.07, 10, 96)),
+      resources.track(new MeshBasicMaterial({ color: 0xffd2a8, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false })),
+    );
+    doorRing.position.set(0, 1.45, -13.5);
+    scene.add(doorRing);
+    const doorHalo = volumetricGlow(resources, { radius: 3.4, color: 0xffb89a, intensity: 0.5, softness: 2.4 });
+    doorHalo.mesh.position.set(0, 1.45, -13.6);
+    scene.add(doorHalo.mesh);
     // The life ends here: what persists is written down, and the soul is reset.
     // Done once, on scene creation, so the state is settled before the player
     // reads it off the panel below.
@@ -312,8 +347,39 @@ export const rebirthScene: SceneDefinition = {
     const carried: Incarnation = crossRiver(previous, soul, 'death.heart-attack');
     saveIncarnation(carried);
 
+    /**
+     * What carries, gathering in: one orb of light for each line of wisdom the
+     * soul keeps and one shard for each memory. They orbit the seed and spiral
+     * into it over the first beat — the life's own record becoming part of
+     * what goes on. Read off the incarnation just written, so the picture and
+     * the panel below say the same thing.
+     */
+    const gathered: { glow: ReturnType<typeof volumetricGlow>; angle: number; radius: number; height: number; speed: number }[] = [];
+    const orbRng = context.rng.stream('rebirth-orbs');
+    const lines = Math.max(1, carried.wisdom.length);
+    for (let index = 0; index < lines; index += 1) {
+      const glow = volumetricGlow(resources, { radius: 0.5, color: 0xffd98a, intensity: 1.1, softness: 2.0 });
+      scene.add(glow.mesh);
+      gathered.push({ glow, angle: (index / lines) * Math.PI * 2, radius: orbRng.range(1.8, 2.6), height: orbRng.range(-0.6, 0.7), speed: orbRng.range(0.35, 0.6) });
+    }
+    const shardGeometry = resources.track(new OctahedronGeometry(0.2, 0));
+    const shardMaterial = resources.track(new MeshBasicMaterial({ color: 0xc9b4ff, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
+    const shards = carried.memories.slice(0, 9).map((_, index, all) => {
+      const mesh = new Mesh(shardGeometry, shardMaterial);
+      scene.add(mesh);
+      return { mesh, angle: (index / Math.max(1, all.length)) * Math.PI * 2 + 0.4, radius: orbRng.range(1.4, 2.0), height: orbRng.range(-0.8, 0.8) };
+    });
+
+    // The mark: if the life left one, it surfaces on the seed during its beat.
+    const mark = volumetricGlow(resources, { radius: 0.3, color: 0xff7a5a, intensity: 0, softness: 2.0 });
+    mark.mesh.position.set(SEED_AT.x + 0.32, SEED_AT.y + 0.18, SEED_AT.z + 0.4);
+    scene.add(mark.mesh);
+    const hasMark = carried.birthmark !== undefined;
+
     const panel = document.createElement('div');
-    panel.className = 'market market--checkout';
+    // Compact, at the foot of the frame: it used to cover the whole scene, and
+    // the scene is where this is now said.
+    panel.className = 'market market--checkout market--rebirth';
     panel.setAttribute('role', 'region');
     panel.setAttribute('aria-label', 'Rebirth');
 
@@ -412,18 +478,58 @@ export const rebirthScene: SceneDefinition = {
         radiance.update(elapsed);
         motes.drift(delta, elapsed);
         door.update(elapsed, context.camera);
+        seed.update(elapsed, context.camera);
+        passage.update(elapsed);
+        current.update(elapsed);
+        mark.update(elapsed, context.camera);
 
-        const approach = beat.id === 'what-carries'
-          ? ease.out(t) * 0.2
-          : beat.id === 'the-mark'
-            ? 0.2 + t * 0.3
-            : 0.5 + (beat.id === 'the-door' ? ease.inOut(t) * 0.5 : 0.5);
+        // What carries gathers in over the first beat and has gone into the
+        // seed by its end.
+        const gather = beat.id === 'what-carries' ? ease.inOut(t) : 1;
+        // The mark comes up during its beat, and stays.
+        const marked = !hasMark ? 0 : beat.id === 'the-mark' ? ease.out(t) : beat.id === 'what-carries' ? 0 : 1;
+        // Into the passage over the last beat.
+        const into = beat.id === 'the-door' ? ease.inOut(t) : beat.id === 'wait' ? 1 : 0;
 
-        setU(door.material, 'uIntensity', 1.4 + approach * 1.1);
-        door.mesh.scale.setScalar(1 + approach * 0.35);
-        context.rig.target.set(0, 1.5, 1.4 - approach * 3.2);
-        grade.washAmount = 0.025 + approach * 0.05;
-        radiance.setIntensity(0.26 + approach * 0.14);
+        const seedZ = SEED_AT.z - into * 10;
+        seed.mesh.position.z = seedZ;
+        seed.setIntensity(1 + gather * 0.25 + Math.sin(elapsed * 1.15) * 0.06);
+        // Condensing as what it carries settles into it: smaller, denser, a seed.
+        seed.mesh.scale.setScalar(1 - marked * 0.25 - into * 0.15 - (hasMark ? 0 : (beat.id === 'what-carries' ? 0 : 0.25)));
+        doorHalo.update(elapsed, context.camera);
+        setU(doorHalo.material, 'uIntensity', 0.5 + into * 1.2);
+        doorRing.scale.setScalar(1 + into * 0.15 + Math.sin(elapsed * (72 / 60) * Math.PI * 2) * 0.02);
+        seed.setReach(0.35 + gather * 0.25);
+        for (const orb of gathered) {
+          const r = orb.radius * (1 - gather);
+          const a = orb.angle + elapsed * orb.speed;
+          orb.glow.mesh.position.set(SEED_AT.x + Math.cos(a) * r, SEED_AT.y + orb.height * (1 - gather), seedZ + Math.sin(a) * r);
+          orb.glow.update(elapsed, context.camera);
+          setU(orb.glow.material, 'uIntensity', 0.9 * (1 - gather * 0.92));
+        }
+        for (const shard of shards) {
+          const r = shard.radius * (1 - gather);
+          const a = shard.angle - elapsed * 0.5;
+          shard.mesh.position.set(SEED_AT.x + Math.cos(a) * r, SEED_AT.y + shard.height * (1 - gather), seedZ + Math.sin(a) * r);
+          shard.mesh.rotation.set(elapsed * 0.7, elapsed * 0.9, 0);
+          shard.mesh.scale.setScalar(Math.max(0.05, 1 - gather * 0.95));
+        }
+        mark.mesh.position.z = seedZ + 0.4;
+        setU(mark.material, 'uIntensity', marked * 1.1);
+
+        // A heartbeat that is not his, slow, arriving with the mark and loudest
+        // in the passage. The ribs pulse with it.
+        const heartOn = beat.id !== 'what-carries';
+        context.audio.heartbeat(heartOn, 72, 0.18 + into * 0.24);
+        const beatPhase = (elapsed * (72 / 60)) % 1;
+        const throb = Math.pow(1 - beatPhase, 5);
+        passage.set({ flow: 0.6 + into * 1.4, intensity: (0.7 + into * 0.6) * (0.85 + throb * 0.3), open: into });
+        current.set({ speed: 0.02 + into * 0.05, intensity: 0.3 + into * 0.6 });
+
+        context.rig.target.set(0, 1.5, 1.4 - into * 9.5);
+        setU(door.material, 'uIntensity', 1.0 + into * 1.4);
+        grade.washAmount = 0.025 + into * 0.05;
+        radiance.setIntensity(0.22 + gather * 0.06);
       },
       beat() {
         const state = director.state;

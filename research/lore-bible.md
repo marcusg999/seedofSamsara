@@ -149,6 +149,16 @@ drift back into each other:
   is touched for four seconds, and the pressure and the sound then arrive
   together and late. Light outruns sound by about a million to one; nothing
   else puts that much empty time between the two.
+
+  *Made explicit, at the owner's direction:* the detonation is now seen, on
+  the horizon down the ditch (`systems/mushroom-cloud.ts`): the light first
+  from the whole sky, then a fireball cooling inside a rising cloud whose cap
+  rolls over itself, and a base surge of dust running down the rows that
+  reaches the ditch at the same four seconds the pressure and the sound do.
+  The camera still never shows anyone responsible — a cloud has no hands —
+  and the men's passing is shown as light: the other man's figure of light
+  rises out of the ditch beside the lifting view, and his groundsheet stays
+  empty.
 - `death.bomb-blast` (vignette 4, still unbuilt) **stays conventional**: arrival
   delay 0, which is the close-range grammar the module was written for — flash,
   pressure and sound inside the same half second.
