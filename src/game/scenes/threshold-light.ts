@@ -14,6 +14,7 @@ import { GRAMMAR, colorOf } from '../systems/palette';
 import { Director, ease, type Beat } from '../systems/director';
 import { airShell, figureOfLight, moteField, radianceShell, volumetricGlow } from '../systems/forms';
 import { NOISE, setU } from '../systems/glsl';
+import { celestialRose, lightRibs, lightStreams, radiantCore } from '../systems/radiance';
 import { RELEASE_SECONDS, ThresholdPrompt, clamp01 } from './threshold-early';
 
 /**
@@ -56,7 +57,7 @@ function livingTunnel(context: SceneContext): { group: Group; material: ShaderMa
         varying vec2 vUv;
         varying vec3 vLocal;
         varying float vRipple;
-        varying float vAngle;
+        varying vec2 vDir;
 
         ${NOISE}
 
@@ -68,7 +69,11 @@ function livingTunnel(context: SceneContext): { group: Group; material: ShaderMa
           // any frequency applied to it leaves a hard seam straight down the
           // wall where 1.0 meets 0.0.
           float angle = atan(p.x, p.z);
-          vAngle = angle;
+          // Handed on as a direction, not an angle. An interpolated angle jumps
+          // from +pi to -pi across the one column of triangles at the seam and
+          // sweeps the whole range there, which drew a bright streak straight
+          // down the wall from the light to the bottom of every frame.
+          vDir = vec2(p.x, p.z);
 
           // Displace the wall inward and outward along its own normal. Two
           // frequencies: a slow swell, and a finer travelling ripple. Both are
@@ -95,17 +100,21 @@ function livingTunnel(context: SceneContext): { group: Group; material: ShaderMa
         varying vec2 vUv;
         varying vec3 vLocal;
         varying float vRipple;
-        varying float vAngle;
+        varying vec2 vDir;
 
         ${NOISE}
 
         void main() {
+          float vAngle = atan(vDir.x, vDir.y);
           // Distance along the tunnel, remapped so the far end is the bright one.
           float depth = clamp((vLocal.y + 75.0) / 150.0, 0.0, 1.0);
 
           // The walls are dark and veined; the light is all at the end. uOpen
           // pulls that light back toward the viewer as the scene progresses.
-          float toEnd = pow(depth, mix(8.0, 3.0, uOpen));
+          // The exponent stays high even fully open. At 3.0 the glow swallowed
+          // most of the wall and the last beats read as a flat lavender
+          // starburst with no passage left in it.
+          float toEnd = pow(depth, mix(10.0, 5.5, uOpen));
 
           // Veins in the wall. The contrast is deliberately high: a low-contrast
           // wall at low alpha renders as an empty void, which is not a tunnel.
@@ -122,7 +131,9 @@ function livingTunnel(context: SceneContext): { group: Group; material: ShaderMa
           streaks = pow(streaks, 4.0) * (0.35 + vRipple * 0.5);
 
           vec3 wallColor = uAccent * (0.1 + wall * 0.75 + streaks * 0.5);
-          vec3 color = mix(wallColor, uGlow, toEnd);
+          // Even where the light reaches, the wall's veins show through it:
+          // light with texture, not a fill.
+          vec3 color = mix(wallColor, uGlow * (0.55 + wall * 0.35 + streaks * 0.3), toEnd);
 
           // A travelling brightness, so the tunnel reads as moving even when the
           // camera is still.
@@ -176,15 +187,32 @@ export const tunnelScene: SceneDefinition = {
     // hole in it. A lit cap closes it.
     const capGeometry = context.resources.track(new CircleGeometry(3.4, 48));
     const capMaterial = context.resources.track(
-      new MeshBasicMaterial({ color: grammar.glow, transparent: true, opacity: 0.9 }),
+      new MeshBasicMaterial({ color: grammar.glow, transparent: true, opacity: 0.55 }),
     );
     const cap = new Mesh(capGeometry, capMaterial);
     cap.position.set(0, 0, -74);
     context.scene.add(cap);
 
-    const far = volumetricGlow(context.resources, { radius: 5.5, color: grammar.glow, intensity: 1.4, softness: 1.7 });
-    far.mesh.position.set(0, 0, -62);
+    // The light at the end, drawn as structure: a hot core, a corona of
+    // filaments streaming outward, slow rays. The same light the Being of
+    // Light is made of, seen from far off (`systems/radiance.ts`).
+    const far = radiantCore(context.resources, { radius: 12, color: grammar.glow, accent: 0xb9a8ff });
+    far.mesh.position.set(0, 0, -72);
     context.scene.add(far.mesh);
+
+    // Ribs of light strung down the passage in a slow helix, with a pulse that
+    // runs toward the end, and motes streaming the same way along spirals:
+    // the passage has a structure, a direction and a speed.
+    const ribs = lightRibs(context.resources, {
+      count: 72, start: 8, length: 78, radius: 2.5, near: grammar.accent, far: grammar.glow,
+    });
+    context.scene.add(ribs.mesh);
+    const streams = lightStreams(context.resources, context.rng.stream('tunnel-streams'), {
+      strands: 7, perStrand: 70, start: 12, length: 82, radius: 1.9, color: grammar.glow, accent: 0xb9a8ff,
+    });
+    context.scene.add(streams.points);
+    const ribNear = new Color(grammar.accent);
+    const ribFar = new Color(grammar.glow);
 
     // Few enough to read as motion past the viewer rather than as a curtain in
     // front of the tunnel.
@@ -208,7 +236,7 @@ export const tunnelScene: SceneDefinition = {
      * (`L-PAST-02`). So this is an old wound travelling alongside, and whether
      * the player picks it up is theirs to decide.
      */
-    const ember = volumetricGlow(context.resources, { radius: 0.5, color: 0xff7a5a, intensity: 1.2, softness: 2.2 });
+    const ember = volumetricGlow(context.resources, { radius: 0.62, color: 0xff4f2e, intensity: 1.4, softness: 2.0 });
     context.scene.add(ember.mesh);
     const emberAt = new Vector3();
     const emberTarget = new Vector3();
@@ -246,7 +274,7 @@ export const tunnelScene: SceneDefinition = {
     // that is actually handed to the uniform. Mixed in place, because a Color
     // built per frame is an allocation per frame on the hot path.
     const baseAccent = new Color(GRAMMAR.tunnel.accent);
-    const emberAccent = new Color(0xff7a5a);
+    const emberAccent = new Color(0xff4f2e);
     const accent = new Color(GRAMMAR.tunnel.accent);
     const SHARD = 'past-life.the-earlier-wound';
 
@@ -313,6 +341,8 @@ export const tunnelScene: SceneDefinition = {
         setU(air.material, 'uTime', elapsed);
         setU(tunnel.material, 'uTime', elapsed);
         far.update(elapsed, context.camera);
+        ribs.update(elapsed);
+        streams.update(elapsed);
         motes.drift(delta, elapsed);
 
         if (picked !== undefined && pickedAt === undefined) {
@@ -335,7 +365,10 @@ export const tunnelScene: SceneDefinition = {
 
         // Travel down the tunnel. The walls also flow, so apparent speed is
         // higher than the camera's actual speed — cheaper and less nauseating.
-        context.rig.target.set(0, 0, 10 - opened * 56);
+        // Not all the way to the light: close enough to feel its pull, far
+        // enough that it is still a thing with a shape. Flying to within a few
+        // units of it whited the frame out.
+        context.rig.target.set(0, 0, 10 - opened * 40);
         setU(tunnel.material, 'uFlow', 1 + opened * 2.4 + dropped * 0.8 - taken * 0.5);
         setU(tunnel.material, 'uOpen', opened);
         setU(tunnel.material, 'uBreath', 1 - opened * 0.55 + taken * 0.25);
@@ -346,19 +379,42 @@ export const tunnelScene: SceneDefinition = {
 
         // The ember rides ahead and to the side until it is answered: taken, it
         // closes to the middle of the frame; let go, it falls behind and out.
-        emberTarget.set(2.1 - taken * 2.1 + dropped * 1.4, 0.55 - taken * 0.3, -5.5 + taken * 2 + dropped * 13);
+        // Beside the player at the edge of the frame actually on screen: a fixed
+        // 2.1 units out was off a phone held upright, so on a phone the thing
+        // the scene asks about was never seen.
+        const halfWidth = Math.atan(Math.tan((context.camera.fov * Math.PI) / 360) * context.camera.aspect);
+        // Capped inside the walls: on a wide frame the edge of view is out past
+        // them, and the ember half-buried in a wall read as a pink sliver.
+        const side = Math.min(1.8, Math.tan(halfWidth) * 5.5 * 0.62);
+        // And it moves on its own, a little — drifting and bobbing — so it reads
+        // as something travelling alongside rather than a flare on the lens.
+        const wander = 1 - taken;
+        emberTarget.set(
+          side * (1 - taken) + dropped * 1.4 + Math.sin(elapsed * 0.6) * 0.35 * wander,
+          0.55 - taken * 0.3 + Math.sin(elapsed * 1.1 + 0.8) * 0.22 * wander,
+          -5.5 + taken * 2 + dropped * 13 + Math.sin(elapsed * 0.35) * 0.8 * wander,
+        );
         emberAt.copy(context.rig.position).add(emberTarget);
         ember.mesh.position.copy(emberAt);
         ember.update(elapsed, context.camera);
         setU(
           ember.material,
           'uIntensity',
-          Math.max(0, 1.2 + taken * 1.6 - dropped * 1.15 + Math.sin(elapsed * 1.6) * 0.1),
+          // Brighter as the passage brightens, so the red holds against it.
+          Math.max(0, 1.4 + opened * 0.8 + taken * 1.6 - dropped * 1.9 + Math.sin(elapsed * 1.6) * 0.1),
         );
         ember.mesh.scale.setScalar(1 + taken * 0.8 - dropped * 0.4);
 
-        setU(far.material, 'uIntensity', 1.4 + opened * 0.8);
-        far.mesh.scale.setScalar(1 + opened * 0.5);
+        far.setIntensity(0.85 + opened * 0.35 + dropped * 0.15);
+        far.setReach(0.25 + opened * 0.65);
+        far.mesh.scale.setScalar(1 + opened * 0.2);
+
+        // The ribs carry the wound's colour in if it was taken, and run faster
+        // toward the light if it was let go.
+        ribNear.copy(accent);
+        ribs.setColors(ribNear, ribFar);
+        ribs.set({ flow: 1 + opened * 2 + dropped * 0.8 - taken * 0.5, intensity: 0.8 + opened * 0.5, open: opened });
+        streams.set({ speed: 0.03 + opened * 0.05 + dropped * 0.02 - taken * 0.01, intensity: 0.7 + opened * 0.6 });
 
         grade.vignette = 0.52 - opened * 0.22;
         grade.exposure = 1 + opened * 0.08;
@@ -366,7 +422,9 @@ export const tunnelScene: SceneDefinition = {
         // Held well back: the mouth of the tunnel should be the brightest thing
         // in frame, not the whole frame.
         grade.washAmount = Math.max(0, opened - 0.8) * 0.18;
-        context.post.setBloom(grammar.bloom + opened * 0.2, 0.72, Math.max(0.68, 0.78 - opened * 0.1));
+        // Barely rising: more bloom here washed the middle of the passage to a
+        // flat milky lavender just when it should have been gaining depth.
+        context.post.setBloom(grammar.bloom + opened * 0.06, 0.74, Math.max(0.74, 0.8 - opened * 0.05));
 
         context.audio.drone(0.26 + opened * 0.1 + taken * 0.08, 42 + opened * 22 - taken * 12, 6 + opened * 10);
         context.audio.ring(0.05 - opened * 0.04 + taken * 0.06, 1400);
@@ -648,7 +706,10 @@ export const beingOfLightScene: SceneDefinition = {
     const grammar = GRAMMAR.light;
     // The air is kept faint here: the radiance below is what should carry the
     // frame, and a dense air shell would flatten it back into a wash.
-    const air = airShell(context.resources, { radius: 140, ground: grammar.ground, glow: 0x3b3a6a, density: 0.45 });
+    // Warm rather than night-blue: with the rose in front of it, a navy surround
+    // read as a flower in the dark, and the Light is not in the dark.
+    // Clear cream, not tan: tan read as dirty light (blind critic, round two).
+    const air = airShell(context.resources, { radius: 140, ground: grammar.ground, glow: 0xeadcc4, density: 0.9 });
     context.scene.add(air.mesh);
 
     // Light with structure, seen from inside. Scaling a glow sprite up until the
@@ -661,16 +722,34 @@ export const beingOfLightScene: SceneDefinition = {
     });
     context.scene.add(radiance.mesh);
 
-    // The heart of it stays a discrete object, and deliberately never grows to
-    // fill the frame — something to be near rather than something to be inside.
-    const inner = volumetricGlow(context.resources, {
-      radius: 3.1,
-      color: 0xffffff,
-      intensity: 2.6,
-      softness: 1.3,
-    });
+    // The heart of it: the same radiant the passage was leading to, now near
+    // enough that its filaments have weight. Drawn as structure, so that even
+    // at its brightest the frame is full of something rather than white.
+    const inner = radiantCore(context.resources, { radius: 7.5, color: 0xfff3dc, accent: 0xffd8b0, seed: 3.1 });
     inner.mesh.position.set(0, 1.2, -16);
     context.scene.add(inner.mesh);
+
+    // And around it, the rose: tier on tier of petals of light, the inner ones
+    // deepest, every tier turning against the one inside it, opening toward
+    // the player as they are drawn in. An image of the Light as a place to be
+    // received into rather than a glare to stand in front of — "it is in front
+    // of you and it is glad" — and large enough, by the last beat, to pass
+    // either side of the frame (GAME_BRIEF.md: the Light must overwhelm).
+    const rose = celestialRose(context.resources, context.rng.stream('light-rose'), {
+      tiers: 6, color: 0xfff6e8, accent: 0xcfe0ff, deep: 7,
+    });
+    rose.mesh.position.set(0, 1.2, -16);
+    context.scene.add(rose.mesh);
+
+    // Its gladness, coming toward you: light leaving the heart of it and
+    // spiralling out past the player. The passage's streams ran toward the
+    // light; these run from it. Turned half round so its -Z runs at the camera.
+    const welcome = lightStreams(context.resources, context.rng.stream('light-welcome'), {
+      strands: 9, perStrand: 46, start: 0, length: 24, radius: 3.4, color: 0xfff0d0, accent: 0xffc49a,
+    });
+    welcome.points.position.set(0, 1.2, -16);
+    welcome.points.rotation.y = Math.PI;
+    context.scene.add(welcome.points);
 
     const motes = moteField(context.resources, context.rng.stream('light-motes'), {
       count: 1800,
@@ -702,7 +781,9 @@ export const beingOfLightScene: SceneDefinition = {
     grade.aberration = 0.0028;
     grade.distortion = 0.02;
     grade.exposure = 1.02;
-    grade.washColor = [1, 0.985, 0.95];
+    // Warm: a neutral wash read as "cold grey, headlights in fog" to a blind
+    // critic, and nothing about this light is cold.
+    grade.washColor = [1, 0.95, 0.84];
     grade.washAmount = 0.015;
     grade.smear = 0;
     context.post.setBloom(0.85, 0.8, 0.9);
@@ -790,6 +871,8 @@ export const beingOfLightScene: SceneDefinition = {
         motes.drift(delta, elapsed);
         radiance.update(elapsed);
         inner.update(elapsed, context.camera);
+        rose.update(elapsed);
+        welcome.update(elapsed);
 
         if (picked !== undefined && pickedAt === undefined) {
           pickedAt = elapsed;
@@ -807,7 +890,9 @@ export const beingOfLightScene: SceneDefinition = {
         // Recognition closes the last of the distance; being held keeps it a
         // little way off, which is the difference the frame has to carry.
         const near = Math.min(1, closeness + recognised * 0.3 - held * 0.12);
-        context.rig.target.set(0, 1.4, 6 - near * 20);
+        // Drawn in, but held ten units off the heart of it. Closer, the core
+        // filled the frame and every layer of light summed to white.
+        context.rig.target.set(0, 1.4, 6 - near * 12);
 
         // Overwhelming has to be earned over time, not asserted in frame one, so
         // the wash and exposure climb the whole way through and only pass the top
@@ -815,17 +900,37 @@ export const beingOfLightScene: SceneDefinition = {
         // Overwhelming is carried by structure and contrast, not by pushing every
         // channel to 1.0. The wash stays small, exposure barely moves, and the
         // bloom threshold stays high enough that only the core blooms.
-        grade.washAmount = 0.015 + Math.pow(near, 2.2) * 0.03 + recognised * 0.012;
-        grade.exposure = 1.0 + near * 0.02 + recognised * 0.02;
+        grade.washAmount = 0.02 + (Math.pow(near, 2) * 0.1 + recognised * 0.03) * Math.min(1, context.camera.aspect);
+        // Climbing the whole way, so that by the last beat most of the frame is
+        // near white and the petals stand in it as warm relief. A blind critic
+        // found the first pass "merely pretty": a mandala in a dark field.
+        grade.exposure = 1.12 + Math.pow(near, 1.5) * 0.55 + recognised * 0.1;
         grade.vignette = 0.2 - near * 0.12 - recognised * 0.05;
-        grade.aberration = 0.0028 + near * 0.003;
+        // Low: on the petals' edges colour fringing read as cheap glass.
+        grade.aberration = 0.0008 + near * 0.0006;
         context.post.setBloom(
-          0.85 + near * 0.4 + recognised * 0.3,
+          0.7 + near * 0.2 + recognised * 0.15,
           0.8,
-          Math.max(0.72, 0.84 - near * 0.12),
+          Math.max(0.78, 0.86 - near * 0.08),
         );
 
-        setU(inner.material, 'uIntensity', 1.3 + near * 0.5 - recognised * 0.5 + held * 0.35);
+        inner.setIntensity(0.8 + near * 0.2 - recognised * 0.2 + held * 0.2);
+        inner.setReach(0.3 + near * 0.5 + recognised * 0.2);
+        // It grows until, on a wide frame too, its light runs out past the
+        // edges: on desktop the first passes left it a star in a beige field.
+        // Scaled to the frame's shape both ways: a narrow phone frame is filled by
+        // far less, and growing it the same there clipped a third of the frame.
+        const frameShape = Math.min(1.5, Math.max(0.5, context.camera.aspect / 1.2));
+        inner.mesh.scale.setScalar(1 + Math.pow(near, 1.3) * 1.15 * frameShape);
+        // The rose opens as the player is drawn in. Recognised, it opens all the
+        // way and past them — there is no edge where it stops; held, it stays a
+        // little closed, in front of them, which is the smaller answer.
+        rose.setOpen(0.25 + near * 0.55 + recognised * 0.3 - held * 0.12);
+        // Dimmer per petal as it opens, because more of them overlap in frame.
+        // And it breathes, slowly, the whole of it at once.
+        const breath = 0.5 + 0.5 * Math.sin(elapsed * 0.7);
+        rose.setIntensity((0.34 - near * 0.08 + recognised * 0.05) * (0.88 + breath * 0.24));
+        welcome.set({ speed: 0.05 + near * 0.03, intensity: 0.6 + near * 0.5 + recognised * 0.3 });
         // The radiance rises with closeness, and the focus stays on the heart of
         // the light, so the filaments always converge somewhere the eye can find.
         //
@@ -833,7 +938,7 @@ export const beingOfLightScene: SceneDefinition = {
         // object ahead and start converging on where the player is standing,
         // which is the whole claim of `L-BARDO-02` stated in geometry rather
         // than in a caption.
-        radiance.setIntensity(0.26 + near * 0.16 + recognised * 0.1);
+        radiance.setIntensity(0.4 + near * 0.35 + recognised * 0.1);
         radiance.setFocus(
           0,
           (1.2 - context.rig.position.y) * (1 - recognised),

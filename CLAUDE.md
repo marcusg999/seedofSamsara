@@ -154,4 +154,11 @@ If a test is wrong, fix the test and say why in the commit message.
   before placing something in it, and give every scene feature a probe the
   gate can read — a feature that renders nothing looks exactly like one that
   works.
+- `pkill -f "vite preview"` matches the gate's preview too. Cleaning up a
+  screenshot server that way while a gate was running killed the gate's own
+  server on 4173, and every remaining test failed with
+  `ERR_CONNECTION_REFUSED` — which reads like a total regression in whatever
+  was just changed. Kill only by port (`pkill -f "vite preview --port 4231"`),
+  never rebuild `dist` while the gate is serving it, and build screenshot
+  bundles with `--outDir` somewhere else.
 - Add to this section every time a mistake is made or narrowly avoided.

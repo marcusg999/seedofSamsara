@@ -12,7 +12,7 @@ import type { SceneContext, SceneDefinition, SceneInstance } from '../scene';
 import type { SoulState } from '../soul';
 import { GRAMMAR, colorOf } from '../systems/palette';
 import { Director, ease, type Beat } from '../systems/director';
-import { airShell, figureOfLight, moteField, volumetricGlow } from '../systems/forms';
+import { airShell, moteField, volumetricGlow } from '../systems/forms';
 import { NOISE, setU } from '../systems/glsl';
 import {
   WITNESS_VANTAGES,
@@ -24,6 +24,8 @@ import { Overlay } from '../systems/overlay';
 import { luminousPanel, rememberedMoment, type MomentSpec } from '../systems/remembered';
 import { RELEASE_SECONDS, ThresholdPrompt, clamp01 } from './threshold-early';
 import { deathKind, leftItsUnfinishedThing, reviewShard } from '../systems/unfinished';
+import { crossing, feltWaves, lifeThread } from '../systems/review-forms';
+import { TURNED_AWAY, WAITING, posedFigure } from '../systems/posed-figure';
 
 /**
  * The border, the choice, and the life review.
@@ -690,7 +692,9 @@ const HIS_PLACE: MomentSpec = {
     width: 1.15,
     height: 2.1,
     color: 0xffcf9a,
-    intensity: 1.15,
+    // Dim: at full strength the shut door was a lit slab a blind critic could
+    // not name ("door, fridge or monolith").
+    intensity: 0.28,
     turn: Math.PI / 2,
     // Shut, and the light still on behind it.
     open: 0.05,
@@ -700,13 +704,16 @@ const HIS_PLACE: MomentSpec = {
   seed: 21.3,
 };
 
+// Cool where his is warm. The two places were the same amber, and a blind
+// critic could not tell when the review had turned from his side to hers;
+// the colour of the place is now the first thing that says whose it is.
 const HER_PLACE: MomentSpec = {
-  floor: { width: 5.4, depth: 3.8, color: 0xffc08a, intensity: 0.4, edge: 0.48 },
+  floor: { width: 5.4, depth: 3.8, color: 0x9fb2ec, intensity: 0.42, edge: 0.48 },
   opening: {
     at: [1.3, -1.6],
     width: 1.1,
     height: 2.15,
-    color: 0xffc98e,
+    color: 0xc4d6ff,
     intensity: 0.92,
     turn: -Math.PI / 2,
     open: 1,
@@ -771,7 +778,7 @@ export const lifeReviewScene: SceneDefinition = {
     const herSurface = luminousPanel(context.resources, {
       width: 1.35,
       height: 0.9,
-      color: 0xffbe84,
+      color: 0xa9bcf2,
       intensity: 0.6,
       softness: 0.5,
       churn: 0.25,
@@ -791,8 +798,8 @@ export const lifeReviewScene: SceneDefinition = {
      * what says somebody in that house reached up and switched it on.
      */
     const lamp = volumetricGlow(context.resources, {
-      radius: 0.17,
-      color: 0xffcf96,
+      radius: 0.09,
+      color: 0xd2e0ff,
       intensity: 0.62,
       softness: 2.0,
     });
@@ -815,7 +822,7 @@ export const lifeReviewScene: SceneDefinition = {
 
     const pool = volumetricGlow(context.resources, {
       radius: 0.5,
-      color: 0xffb877,
+      color: 0xb4c6ff,
       intensity: 0.42,
       softness: 2.6,
     });
@@ -838,36 +845,41 @@ export const lifeReviewScene: SceneDefinition = {
       }),
     );
     const cup = new Mesh(cupGeometry, cupMaterial);
-    cup.position.set(3.2, 0.81, 0.08);
+    cup.position.set(2.7, 0.8, 0.45);
     memory.add(cup);
     context.scene.add(memory);
 
     // Him in his place, her in hers, each sitting just behind their own vantage
     // — so whoever is being inhabited is behind the camera's eye and out of
     // frame, and the other one is across the gap where they can be seen.
-    const him = figureOfLight(context.resources, {
-      height: 1.22,
-      color: 0xffd9a4,
-      accent: 0xc2884a,
-      seed: 3.1,
-    });
-    him.group.position.set(-4.0, 0.34, 0.16);
+    // Two particular people, posed (`systems/posed-figure.ts`). He sits at
+    // his desk turned in on himself, forehead in his hand, his phone face down;
+    // she sits on her floor with her knees drawn up and the phone lit in both
+    // hands, her head bowed to it. Amber him, blue her. As generic columns of
+    // light four blind critics in a row read them as pawns with no posture, and
+    // as the same person twice.
+    const him = posedFigure(context.resources, { pose: TURNED_AWAY, color: 0xffb870, rim: 0xffd6a0 });
+    him.group.position.set(-3.15, 0, -0.55);
     context.scene.add(him.group);
 
-    const her = figureOfLight(context.resources, {
-      height: 1.18,
-      color: 0xd8c6ff,
-      accent: 0x8a73d6,
-      seed: 11.4,
-    });
-    her.group.position.set(4.15, 0.36, 0.47);
+    const her = posedFigure(context.resources, { pose: WAITING, color: 0x8fb0ff, rim: 0xc6d8ff });
+    her.group.position.set(3.4, 0, 1.0);
+    // Facing back across the dark, toward his side.
+    // Three-quarters on to her own vantage, still turned toward his side: from
+    // straight behind she was "a back-view blob" and her waiting did not read.
+    her.group.rotation.y = -2.5;
     context.scene.add(her.group);
+    // The phone in her hands, in world space.
+    // Local (0, 0.75, 0.25) turned by her rotation.
+    const herPhoneAt = new Vector3(3.4 + Math.sin(-2.5) * 0.25, 0.75, 1.0 + Math.cos(-2.5) * 0.25);
+    const hisPhoneAt = new Vector3(-3.1, 0.77, -0.05);
 
     // The phone that did not get picked up: one small, specific, cold light, on
     // his side of a three-metre gap of nothing. Small is the whole point of it,
     // and it had grown into the brightest object in the game.
     const phone = volumetricGlow(context.resources, { radius: 0.09, color: 0x9fe6ff, intensity: 0.9, softness: 2.2 });
-    phone.mesh.position.set(-2.87, 0.8, 0.22);
+    // Face down beside his hand: only a seam of its light escapes.
+    phone.mesh.position.copy(hisPhoneAt);
     context.scene.add(phone.mesh);
 
     // The rest of the life, already there. See `DISTANT_MOMENTS`.
@@ -887,6 +899,90 @@ export const lifeReviewScene: SceneDefinition = {
       size: 0.07,
     });
     context.scene.add(motes.points);
+
+    /**
+     * One thread through the whole life (`systems/review-forms.ts`).
+     *
+     * It runs from the far moments on his side, in at the back of his place,
+     * then dives far down under the gap and comes up into the back of hers, and
+     * out to the far moments beyond. It joins them as one life without ever
+     * bridging the gap between the two of them — the only thing that tries to
+     * cross that is what passed between them, below.
+     */
+    const thread = lifeThread(context.resources, {
+      points: [
+        new Vector3(-24, -5.0, 11),
+        new Vector3(-21, -2.2, 0.5),
+        new Vector3(-18, -2.9, -10),
+        new Vector3(-11, -1.6, -6),
+        new Vector3(-5.6, -0.05, -1.7),
+        new Vector3(-1.5, -3.4, -3.2),
+        new Vector3(1.6, -4.6, -2.8),
+        // Out of the back of her place and away behind her seat, so it never
+        // sweeps through the foreground of her vantage like a stray wire.
+        new Vector3(4.2, -0.4, -2.4),
+        new Vector3(10, -2.4, -8),
+        new Vector3(27, -5.7, -12),
+        new Vector3(21, -3.6, 1),
+        new Vector3(15.5, -1.7, 10.5),
+      ],
+      radius: 0.065,
+      color: grammar.glow,
+      accent: 0xffd2a0,
+    });
+    context.scene.add(thread.mesh);
+
+    /**
+     * What passed between them: a thread of light leaving his place for hers
+     * while he is the one being inhabited. If this life closed its own open loop
+     * — he rang, the letter went, her name came back — it crosses and lands on
+     * her side. If not, it frays out a little short of halfway, and the dark
+     * between the two places is exactly the distance it did not cover.
+     */
+    const reached = !leftItsUnfinishedThing(context.soul.shards);
+    const passage = crossing(context.resources, {
+      // From the far edge of his desk to the phone on her table, bowed out to
+      // one side at about eye level so that from his seat it is seen crossing
+      // the dark rather than running straight away from the eye.
+      from: hisPhoneAt.clone(),
+      to: herPhoneAt.clone(),
+      lift: 0.8,
+      side: 0,
+      color: 0x9fe6ff,
+      // Well short of halfway, so the dark it fails to cross is the larger
+      // part of the gap and cannot be mistaken for arriving.
+      // Two-thirds of the way: near enough to her that it is plainly for her,
+      // and the gap it leaves is plainly a gap.
+      reach: reached ? 1 : 0.64,
+    });
+    context.scene.add(passage.group);
+
+    // Her phone, on her table, lit: she is waiting for it. The one thing on
+    // her side that says what she is doing, and the place the crossing is for.
+    const herPhone = volumetricGlow(context.resources, { radius: 0.15, color: 0x9fe6ff, intensity: 0.8, softness: 2.0 });
+    // Held in her hands, which from her seat puts it low in the foreground of
+    // her view, large and lit: the viewer is plainly standing where she stood,
+    // holding the phone she was waiting on. From his seat it is the small cold
+    // light on the far side of the dark.
+    herPhone.mesh.position.copy(herPhoneAt);
+    context.scene.add(herPhone.mesh);
+
+
+    /**
+     * "This is what she felt." Rings of her light spreading out from where she
+     * was, flat across the dark at the height of the floors, under his place
+     * and past the player, from the moment the review turns to her side.
+     */
+    const felt = feltWaves(context.resources, {
+      // Below the phone in her hands, so they spread out from her and away
+      // across the dark rather than arriving from behind the camera.
+      centre: new Vector3(herPhoneAt.x, 0.04, herPhoneAt.z),
+      reach: 26,
+      color: 0xd8c6ff,
+      spacing: 2.6,
+      speed: 1.1,
+    });
+    context.scene.add(felt.mesh);
 
     /**
      * The ones who are present while this is looked at.
@@ -927,9 +1023,9 @@ export const lifeReviewScene: SceneDefinition = {
     const witnesses = (
       [
         { x: 15.0, y: 6.0, z: 4.5, radius: 3.4, distance: 2.1, weight: 0.6, side: 1 },
-        { x: 24.0, y: 9.0, z: -3.5, radius: 4.3, distance: 3.6, weight: 0.48, side: 1 },
+        { x: 24.0, y: 11.0, z: -14.0, radius: 4.3, distance: 3.6, weight: 0.48, side: 1 },
         { x: -15.0, y: 5.6, z: -4.0, radius: 3.2, distance: 1.9, weight: 0.6, side: -1 },
-        { x: -24.0, y: 10.0, z: 7.5, radius: 4.6, distance: 4.4, weight: 0.46, side: -1 },
+        { x: -24.0, y: 12.0, z: 17.0, radius: 4.6, distance: 4.4, weight: 0.46, side: -1 },
       ] as const
     ).map((spec, index) => {
       const vantage = WITNESS_VANTAGES[index] ?? WITNESS_VANTAGES[0] ?? [];
@@ -1044,8 +1140,11 @@ export const lifeReviewScene: SceneDefinition = {
      * the one light over it, the person, and the door behind them — inside a
      * twenty-degree cone. One look takes the whole of it in.
      */
-    const hisSeat = new Vector3(-3.4, 1.44, 0.1);
-    const herSeat = new Vector3(3.55, 1.42, 0.4);
+    // Each seat is behind its owner's shoulder, so each vantage has its owner
+    // in the near corner of the frame: you are where he was, and then where
+    // she was, and can see that you are.
+    const hisSeat = new Vector3(-4.85, 1.65, 0.5);
+    const herSeat = new Vector3(4.95, 1.6, 0.2);
 
     // From his place hers is to the camera's +X, so the yaw must face that way.
     const HIS_YAW = -Math.PI * 0.5;
@@ -1100,6 +1199,9 @@ export const lifeReviewScene: SceneDefinition = {
     // table so the switch is unmistakable to someone who glanced away. Flipped
     // once, on the crossing, so the player keeps look control either side of it.
     let facing: 'his' | 'hers' = 'his';
+    // Set once the swing of the turn has landed on her seat, to face across
+    // from it the way her vantage does.
+    let settledOnHers = false;
 
     return {
       update(delta, elapsed) {
@@ -1107,8 +1209,10 @@ export const lifeReviewScene: SceneDefinition = {
         const { beat, t } = director.state;
 
         setU(air.material, 'uTime', elapsed);
-        setU(him.material, 'uTime', elapsed);
-        setU(her.material, 'uTime', elapsed);
+        him.update(elapsed);
+        her.update(elapsed);
+        her.setLamp(herPhoneAt, 1.1);
+        him.setLamp(hisPhoneAt, 0.25);
         phone.update(elapsed, context.camera);
         lamp.update(elapsed, context.camera);
         // The pool is never billboarded, so only its churn is advanced.
@@ -1128,9 +1232,36 @@ export const lifeReviewScene: SceneDefinition = {
             ? ease.inOut(t)
             : 1;
 
+        // On a narrow frame each seat shifts toward its owner, so the shoulder in
+        // the near corner stays in a frame fifteen degrees wide either side.
+        const narrow = Math.min(1, Math.max(0, (1.2 - context.camera.aspect) / 0.75));
+        hisSeat.z = 0.5 - narrow * 0.75;
+        herSeat.z = 0.2 + narrow * 0.6;
         const vantage = hisSeat.clone().lerp(herSeat, side);
+        // The turn swings out to the side of the gap and looks across it, so
+        // what passed between them — and how short of her it stopped — is seen
+        // side-on for a moment. From either seat that trail runs straight away
+        // from the eye and three blind critics could not see it fail.
+        if (beat.id === 'turning') {
+          const swing = Math.sin(Math.PI * ease.inOut(t));
+          // Far enough out that both places fit in the frame, whatever its shape:
+          // on a phone held upright a fixed swing left both off screen.
+          const out = 6 / Math.min(1, Math.max(0.6, context.camera.aspect / 1.5));
+          vantage.z += swing * out;
+          vantage.y += swing * (0.9 + out * 0.08);
+          const lookX = -vantage.x * 0.15;
+          const lookY = 0.75 - vantage.y;
+          const lookZ = -0.6 - vantage.z;
+          context.rig.target.copy(vantage);
+          context.rig.orient(Math.atan2(-lookX, -lookZ), Math.atan2(lookY, Math.hypot(lookX, lookZ)));
+          facing = side > 0.5 ? 'hers' : 'his';
+        }
         context.rig.target.copy(vantage);
 
+        if (beat.id !== 'turning' && side >= 1 && !settledOnHers) {
+          settledOnHers = true;
+          context.rig.orient(HER_YAW, REVIEW_PITCH);
+        }
         if (side > 0.5 && facing === 'his') {
           facing = 'hers';
           context.rig.orient(HER_YAW, REVIEW_PITCH);
@@ -1144,8 +1275,10 @@ export const lifeReviewScene: SceneDefinition = {
         // one — and the frame said the opposite of its own comment until now,
         // lighting up the figure sitting in the camera's lap and softening the
         // one across the table.
-        setU(him.material, 'uResolve', 0.12 + side * 0.88);
-        setU(her.material, 'uResolve', 0.12 + (1 - side) * 0.88);
+        // The one whose vantage it is stays present in the near corner, a little
+        // softer than the one across the dark.
+        him.setPresence(0.75 + side * 0.25);
+        her.setPresence(1 - side * 0.25);
 
         // Her side is cooler and closer. The grade carries the change of
         // interior, so the switch is felt before it is read.
@@ -1155,6 +1288,39 @@ export const lifeReviewScene: SceneDefinition = {
 
         // The phone pulses at the moment it is being understood.
         const understanding = beat.id === 'felt' ? ease.out(t) : beat.id === 'carried' || beat.id === 'wait' ? 1 : 0;
+
+        // The thread of the life brightens as the moment lands; what passed
+        // between them makes its way across during his side and then stays as
+        // far as it got; her feeling rolls out from the turn onward.
+        thread.update(elapsed);
+        thread.setIntensity(0.6 + understanding * 0.9);
+        herPhone.update(elapsed, context.camera);
+        // It flares if what he sent reached it.
+        const landed = reached && (beat.id !== 'his-side' || t > 0.8) ? 1 : 0;
+        setU(herPhone.material, 'uIntensity', 0.7 + landed * 0.9 + Math.sin(elapsed * 2.2) * 0.08);
+
+        // The place being inhabited dims, so the eye goes across the gap to the
+        // other one — and the lit floor in the camera's lap stops sitting behind
+        // every caption.
+        hisPlace.setPresence(1 - (1 - side) * 0.75);
+        herPlace.setPresence(1 - side * 0.75);
+        // The inhabited side's table is under the camera and bloomed into a
+        // tan smear behind every caption; it dims with its floor.
+        setU(hisSurface.material, 'uIntensity', 0.48 * (1 - (1 - side) * 0.7));
+        setU(herSurface.material, 'uIntensity', 0.6 * (1 - side * 0.7));
+        passage.update(elapsed);
+        passage.setProgress(beat.id === 'his-side' ? ease.inOut(Math.min(1, t * 1.25)) : 1);
+        passage.setIntensity(1 + understanding * 0.4);
+        // Only from "This is what she felt." onward: arriving with the line,
+        // not already lying there before the turn.
+        const feeling = beat.id === 'felt'
+          ? ease.out(Math.min(1, t * 1.6))
+          : beat.id === 'carried'
+            ? 1 - t * 0.5
+            : beat.id === 'wait'
+              ? 0.5
+              : 0;
+        felt.update(elapsed, feeling);
         setU(phone.material, 'uIntensity', 0.9 + understanding * 0.95 + Math.sin(elapsed * 1.4) * 0.07);
         setU(lamp.material, 'uIntensity', 0.62 + understanding * 0.14);
 
