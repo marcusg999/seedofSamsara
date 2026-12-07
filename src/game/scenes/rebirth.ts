@@ -447,9 +447,23 @@ export const rebirthScene: SceneDefinition = {
 
     const kept = document.createElement('ul');
     kept.className = 'market__manifest';
-    for (const line of carried.wisdom) {
+    // The newest three lines of wisdom, and one whole sentence for the rest.
+    // Wisdom accumulates across lives, and listing all of it ran the panel
+    // past its edge by the second life: a line cut off mid-sentence on a
+    // phone, and the button that leaves the scene pushed out of sight.
+    const SHOWN_WISDOM = 3;
+    const earlier = Math.max(0, carried.wisdom.length - SHOWN_WISDOM);
+    for (const line of carried.wisdom.slice(earlier)) {
       const row = document.createElement('li');
       row.textContent = line;
+      kept.append(row);
+    }
+    if (earlier > 0) {
+      const row = document.createElement('li');
+      row.className = 'market__manifest-more';
+      row.textContent = earlier === 1
+        ? 'And one more thing, kept from before.'
+        : `And ${String(earlier)} more things, kept from before.`;
       kept.append(row);
     }
     if (carried.birthmark !== undefined) {
