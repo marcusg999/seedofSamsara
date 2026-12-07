@@ -169,4 +169,14 @@ If a test is wrong, fix the test and say why in the commit message.
   any frame rate. The same limit stops screenshots: one capture here takes
   longer than a four-second event, so such an event cannot be judged from
   this container's frames at all.
+- A PlaneGeometry's front is +Z. Under a mesh turned a quarter about X to
+  lie flat, that front can point at the floor, and the plane is back-face
+  culled from every view above it. The soldier's empty groundsheet, the one
+  thing the post-blast captions are about, was invisible for exactly this
+  reason and nothing failed. When a flat thing "isn't there", check which way
+  it faces before checking anything else.
+- A capture script that walks beats by advancing can run past the end of the
+  scene into the next one and keep shooting. A blind critic was handed frames
+  of the following scene under the soldier's name and judged them as broken
+  soldier frames. Stop a capture on the scene id, not on a beat count.
 - Add to this section every time a mistake is made or narrowly avoided.

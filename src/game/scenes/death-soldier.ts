@@ -2,6 +2,9 @@ import {
   AdditiveBlending,
   BackSide,
   BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
   CapsuleGeometry,
   CylinderGeometry,
   DirectionalLight,
@@ -14,6 +17,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
+  Points,
   Quaternion,
   ShaderMaterial,
   SphereGeometry,
@@ -33,9 +37,10 @@ import { choiceQueue } from '../systems/choice-queue';
 import { exitOffers } from '../systems/exit-offers';
 import { groundHeave, overpressure } from '../systems/overpressure';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mushroomCloud } from '../systems/mushroom-cloud';
 import { figureOfLight } from '../systems/presence';
-import { burlap, canvasCloth, chippedPaint, cutEarth, foliage, soil, toTexture } from '../systems/set-textures';
+import { burlap, canvas2d, canvasCloth, chippedPaint, cutEarth, foliage, soil, toTexture } from '../systems/set-textures';
 import type { OverlayContent } from '../systems/overlay';
 
 /**
@@ -1016,6 +1021,146 @@ function mistBodies(
  * one flat `Float32Array` so the rewrite needs no stored objects and no second
  * pass of the seeded stream.
  */
+/**
+ * A page of handwriting, folded in three. The plain pale rectangle read as a
+ * sticker to a blind critic; lines of ink and the creases say *letter*.
+ */
+/**
+ * The dust the surge leaves in the air: motes streaming past along the ditch,
+ * away from where it came from, thick at the arrival and thinning over the
+ * next twenty seconds. The wall itself crosses the last stretch in a fraction
+ * of a second and is gone; this is what says it came, in every frame after.
+ * Placed round the camera in the shader and wrapped, so it is never culled
+ * and never runs out.
+ */
+function blowingDust(tracker: ResourceTracker, rng: Rng): {
+  readonly points: Points;
+  update(amount: number, elapsed: number, around: Vector3): void;
+} {
+  const count = 1600;
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = rng.range(-5, 5);
+    positions[i * 3 + 1] = rng.range(-1.4, 3.5);
+    positions[i * 3 + 2] = rng.range(-22, 4);
+    seeds[i] = rng.next();
+  }
+  const geometry = tracker.track(new BufferGeometry());
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('aSeed', new BufferAttribute(seeds, 1));
+  const material = tracker.track(new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uAmount: { value: 0 },
+      uAround: { value: new Vector3() },
+      uColor: { value: new Color(0xb09a80) },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uAround;
+      attribute float aSeed;
+      varying float vSeed;
+      void main() {
+        vSeed = aSeed;
+        vec3 p = position;
+        // Streaming toward +Z, away from ground zero, fast and gusting.
+        p.z = mod(p.z + uTime * (5.0 + aSeed * 6.0) + 22.0, 26.0) - 22.0;
+        p.x += sin(uTime * 0.7 + aSeed * 30.0) * 0.4;
+        p.y += sin(uTime * 1.1 + aSeed * 17.0) * 0.15;
+        vec4 view = viewMatrix * vec4(p + uAround, 1.0);
+        gl_PointSize = (0.07 + aSeed * 0.13) * 300.0 / max(0.05, -view.z);
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      uniform float uAmount;
+      uniform vec3 uColor;
+      varying float vSeed;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        float a = pow(max(0.0, 1.0 - r), 1.6) * uAmount * (0.35 + 0.65 * vSeed);
+        gl_FragColor = vec4(uColor, min(1.0, a));
+      }
+    `,
+  }));
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 6;
+  points.visible = false;
+  return {
+    points,
+    update(amount, elapsed, around) {
+      points.visible = amount > 0.002;
+      setU(material, 'uAmount', amount);
+      setU(material, 'uTime', elapsed);
+      (material.uniforms['uAround']?.value as Vector3 | undefined)?.copy(around);
+    },
+  };
+}
+
+/**
+ * One tree's worth of orchard seen from above — a dark crown and its shadow on
+ * the earth — tiled across the plain beyond the modelled rows. Seen from the
+ * air, the orchard stopped at a hard edge on an empty field and a blind critic
+ * saw a diorama; from the ditch this is edge-on and costs nothing.
+ */
+function orchardFromAbove(rng: Rng): HTMLCanvasElement {
+  // Four by four trees a tile, each nudged and sized differently, soft-edged
+  // and low in contrast: one crown a tile repeated exactly read as a polka-dot
+  // carpet from the air.
+  const { ctx, el } = canvas2d(272, 400);
+  ctx.fillStyle = '#8a7660';
+  ctx.fillRect(0, 0, 272, 400);
+  // Low contrast and very soft: at full contrast it still read as polka dots.
+  ctx.filter = 'blur(6px)';
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x = col * 68 + 34 + rng.range(-9, 9);
+      const y = row * 100 + 50 + rng.range(-14, 14);
+      const r = rng.range(17, 25);
+      ctx.fillStyle = 'rgba(60, 50, 38, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(x + 4, y + 7, r * 1.05, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const g = Math.round(rng.range(92, 106));
+      ctx.fillStyle = `rgba(${String(g - 2)}, ${String(g)}, ${String(g - 22)}, 0.7)`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * rng.range(0.9, 1.1), r * rng.range(0.85, 1.05), rng.range(0, 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.filter = 'none';
+  return el;
+}
+
+function letterPage(rng: Rng): HTMLCanvasElement {
+  const { ctx, el } = canvas2d(128, 182);
+  ctx.fillStyle = '#f4efe4';
+  ctx.fillRect(0, 0, 128, 182);
+  // The folds: two faint bands across the page.
+  for (const y of [60, 121]) {
+    ctx.fillStyle = 'rgba(120, 104, 80, 0.18)';
+    ctx.fillRect(0, y - 1, 128, 2);
+  }
+  ctx.strokeStyle = 'rgba(52, 62, 92, 0.75)';
+  ctx.lineWidth = 1.4;
+  for (let line = 0; line < 14; line += 1) {
+    const y = 18 + line * 11;
+    const end = line === 13 ? 60 : 108 - rng.range(0, 18);
+    ctx.beginPath();
+    ctx.moveTo(12, y);
+    for (let x = 12; x < end; x += 3) {
+      ctx.lineTo(x, y + Math.sin(x * 0.9 + line) * 1.6 + rng.range(-0.6, 0.6));
+    }
+    ctx.stroke();
+  }
+  return el;
+}
+
 function orchard(
   tracker: ResourceTracker,
   rng: Rng,
@@ -1054,9 +1199,29 @@ function orchard(
   }
   const count = places.length;
 
-  const trunkGeometry = tracker.track(new CylinderGeometry(0.1, 0.19, 1, 7, 1));
-  // Base at the origin, so an instance's y scale is its height.
-  trunkGeometry.translate(0, 0.5, 0);
+  /*
+   * An orchard tree, not a ball on a stick. A blind critic read round canopies
+   * on thin trunks as rows of small mushroom clouds — in the one scene where a
+   * mushroom cloud is the event. So: a short thick trunk that forks into three
+   * limbs, and a canopy of lumps wider than it is tall, sitting low.
+   */
+  const trunkParts: BufferGeometry[] = [];
+  const bole = new CylinderGeometry(0.11, 0.2, 1, 7, 1);
+  bole.translate(0, 0.5, 0);
+  trunkParts.push(bole);
+  const limbRng = rng.stream('limbs');
+  for (let limb = 0; limb < 3; limb += 1) {
+    const part = new CylinderGeometry(0.045, 0.085, 0.75, 6, 1);
+    part.translate(0, 0.375, 0);
+    part.rotateZ(limbRng.range(0.55, 0.85));
+    part.rotateY((limb / 3) * Math.PI * 2 + limbRng.range(-0.4, 0.4));
+    part.translate(0, 0.82, 0);
+    trunkParts.push(part);
+  }
+  const trunkGeometry = tracker.track(mergeGeometries(trunkParts, false));
+  for (const part of trunkParts) {
+    part.dispose();
+  }
   const trunkMaterial = tracker.track(
     new MeshStandardMaterial({
       color: 0x6b5839,
@@ -1066,7 +1231,31 @@ function orchard(
       emissiveIntensity: 0,
     }),
   );
-  const canopyGeometry = tracker.track(new IcosahedronGeometry(1, 1));
+  // Five lumps, each pushed about by noise, merged into one canopy shape.
+  const lumpRng = rng.stream('lumps');
+  const lumps: BufferGeometry[] = [];
+  const LUMPS: readonly [number, number, number, number][] = [
+    [0, 0, 0, 0.62],
+    [0.62, -0.08, 0.18, 0.5],
+    [-0.58, 0.02, -0.22, 0.52],
+    [0.12, 0.16, -0.56, 0.46],
+    [-0.2, -0.1, 0.58, 0.47],
+  ];
+  for (const [x, y, z, r] of LUMPS) {
+    const lump = new IcosahedronGeometry(r, 1);
+    const positions = lump.getAttribute('position');
+    for (let v = 0; v < positions.count; v += 1) {
+      const push = 1 + lumpRng.range(-0.14, 0.14);
+      positions.setXYZ(v, positions.getX(v) * push, positions.getY(v) * push, positions.getZ(v) * push);
+    }
+    lump.translate(x, y, z);
+    lumps.push(lump);
+  }
+  const canopyGeometry = tracker.track(mergeGeometries(lumps, false));
+  canopyGeometry.computeVertexNormals();
+  for (const lump of lumps) {
+    lump.dispose();
+  }
   const canopyMaterial = tracker.track(
     new MeshStandardMaterial({
       color: 0x5a6a48,
@@ -1110,6 +1299,9 @@ function orchard(
    * was already running.
    */
   const CANOPY_STRIDE = 10;
+  const scorch = new Color();
+  const lean = new Quaternion();
+  const leanAxis = new Vector3(1, 0, 0);
   const canopyTransforms = new Float32Array(count * CANOPY_STRIDE);
 
   for (let index = 0; index < count; index += 1) {
@@ -1119,7 +1311,8 @@ function orchard(
     }
     const jitterX = rng.range(-0.46, 0.46);
     const jitterZ = rng.range(-0.6, 0.6);
-    const height = rng.range(1.55, 2.25);
+    // Short: the canopy starts not much above a man's head.
+    const height = rng.range(1.05, 1.4);
     const lean = rng.range(-0.07, 0.07);
     const spin = rng.range(0, Math.PI * 2);
 
@@ -1127,13 +1320,16 @@ function orchard(
     rotation.setFromEuler(euler);
 
     position.set(place.x + jitterX, 0, place.z + jitterZ);
-    scale.set(rng.range(0.85, 1.2), height, rng.range(0.85, 1.2));
+    scale.set(rng.range(0.95, 1.25), height, rng.range(0.95, 1.25));
     matrix.compose(position, rotation, scale);
     trunks.setMatrixAt(index, matrix);
 
-    const spread = rng.range(1.15, 1.7);
-    position.set(place.x + jitterX + lean * height, height + spread * 0.5, place.z + jitterZ);
-    scale.set(spread, spread * rng.range(0.62, 0.82), spread * rng.range(0.9, 1.1));
+    // Wide enough that neighbours in a row meet: seen from above, rows of
+    // separate round crowns on stalks were the small-mushroom-cloud read.
+    const spread = rng.range(1.4, 1.7);
+    position.set(place.x + jitterX + lean * height, height + 0.12 + spread * 0.26, place.z + jitterZ);
+    // Wider than tall, and squat: lumps over forked limbs, not a dome.
+    scale.set(spread * rng.range(0.95, 1.1), spread * rng.range(0.6, 0.72), spread * rng.range(0.9, 1.05));
     matrix.compose(position, rotation, scale);
     canopies.setMatrixAt(index, matrix);
 
@@ -1175,9 +1371,11 @@ function orchard(
           continue;
         }
 
-        // 1 means nothing left but a stub on the trunk; the feather leaves the
-        // trees at the edge of the stretch merely thinned.
-        const keep = 1 - inside * 0.9;
+        // A ragged, scorched remnant, blown back away from the blast — not a
+        // bare fork: stripped to the limbs, the trees read as raised hands to
+        // a blind critic. The feather leaves the edge of the stretch thinned.
+        const keep = 1 - inside * 0.55;
+        canopies.setColorAt(index, scorch.setRGB(1 - inside * 0.62, 1 - inside * 0.66, 1 - inside * 0.68));
         const scaleY = (canopyTransforms[at + 8] ?? 1) * keep;
         scale.set((canopyTransforms[at + 7] ?? 1) * keep, scaleY, (canopyTransforms[at + 9] ?? 1) * keep);
         rotation.set(
@@ -1188,11 +1386,15 @@ function orchard(
         );
         // Drop what is left onto the top of its own trunk rather than leaving it
         // floating where the middle of the canopy used to be.
-        position.set(x, y - ((canopyTransforms[at + 8] ?? 1) - scaleY) * 0.8, z);
+        position.set(x, y - ((canopyTransforms[at + 8] ?? 1) - scaleY) * 0.8, z + inside * 0.45);
+        rotation.premultiply(lean.setFromAxisAngle(leanAxis, inside * 0.35));
         matrix.compose(position, rotation, scale);
         canopies.setMatrixAt(index, matrix);
       }
       canopies.instanceMatrix.needsUpdate = true;
+      if (canopies.instanceColor) {
+        canopies.instanceColor.needsUpdate = true;
+      }
     },
   };
 }
@@ -1256,10 +1458,10 @@ export const deathSoldierScene: SceneDefinition = {
     // keeps the frame inside the gate's clipping bound at the peak.
     const earthMaterial = resources.track(
       new MeshStandardMaterial({
-        color: 0x9a846a,
+        color: 0x8a7660,
         roughness: 0.97,
         metalness: 0,
-        emissive: 0x9a846a,
+        emissive: 0x8a7660,
         emissiveIntensity: 0,
       }),
     );
@@ -1327,6 +1529,17 @@ export const deathSoldierScene: SceneDefinition = {
         emissiveIntensity: 0,
       }),
     );
+    // His hands, the only skin in the scene: weathered and cold, not pink.
+    const handMaterial = resources.track(
+      new MeshStandardMaterial({ color: 0x6e5444, roughness: 0.8, metalness: 0, emissive: 0x6e5444, emissiveIntensity: 0 }),
+    );
+    // His own trousers and sleeves: plain and dark. The canvas map's blotches
+    // at arm's length read as camouflage spots.
+    const trouserMaterial = resources.track(
+      new MeshStandardMaterial({ color: 0x4a4636, roughness: 0.95, metalness: 0, emissive: 0x4a4636, emissiveIntensity: 0 }),
+    );
+    /** The seated eye height, which `self` is built round (the same as EYE_SIT below). */
+    const EYE_SIT_AT = 0.26;
     const paperMaterial = resources.track(
       new MeshStandardMaterial({
         color: 0xd4c9b2,
@@ -1371,6 +1584,7 @@ export const deathSoldierScene: SceneDefinition = {
     surface(clothMaterial, canvasCloth(tex), new Vector2(2, 2));
     surface(paintedMaterial, chippedPaint(tex), new Vector2(1, 1));
     surface(sheetMaterial, canvasCloth(tex), new Vector2(3, 3));
+    surface(paperMaterial, letterPage(tex), new Vector2(1, 1));
     // Grass on the lip and fruit fallen under the rows.
     const grassMaterial = resources.track(
       // Dry and dusty, late in the season: bright green read as toy trees.
@@ -1390,6 +1604,8 @@ export const deathSoldierScene: SceneDefinition = {
       metalMaterial,
       sheetMaterial,
       paintedMaterial,
+      handMaterial,
+      trouserMaterial,
     ];
 
     // --- sky ---------------------------------------------------------------
@@ -1430,6 +1646,33 @@ export const deathSoldierScene: SceneDefinition = {
     const DITCH_HALF_WIDTH = 0.95;
     const DITCH_DEPTH = 1.05;
     const FIELD = 520;
+
+    // The orchard going on past the modelled rows, painted on the ground.
+    {
+      const farMaterial = resources.track(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.97, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 }));
+      const tile = orchardFromAbove(rng.stream('far-orchard'));
+      const far: readonly (readonly [number, number, number, number])[] = [
+        // x0, x1, z0, z1 — the plain round the block, offset by half a row
+        // so the painted rows carry on the modelled ones.
+        [-151.5, -31.5, 14, -226],
+        [31.5, 151.5, 14, -226],
+        [-31.5, 31.5, -106, -226],
+      ];
+      for (const [x0, x1, z0, z1] of far) {
+        const width = x1 - x0;
+        const length = z0 - z1;
+        const texture = resources.track(toTexture(tile, new Vector2(width / 13.6, length / 20)));
+        const material = farMaterial.clone();
+        material.map = texture;
+        material.emissiveMap = texture;
+        resources.track(material);
+        flashable.push(material);
+        const plane = new Mesh(resources.track(new PlaneGeometry(width, length)), material);
+        plane.rotation.x = -Math.PI / 2;
+        plane.position.set((x0 + x1) / 2, 0.015, (z0 + z1) / 2);
+        place.add(plane);
+      }
+    }
 
     const groundGeometry = resources.track(new PlaneGeometry(FIELD / 2, FIELD));
     for (const side of [-1, 1] as const) {
@@ -1488,7 +1731,14 @@ export const deathSoldierScene: SceneDefinition = {
       // fenced boardwalk, not a ditch.
       const spoilGeometry = resources.track(new SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2));
       const spoilCount = 2 * 34;
-      const spoil = new InstancedMesh(spoilGeometry, earthMaterial, spoilCount);
+      // Darker than the field: fresh, damp, turned earth. At the field's own
+      // value under the dawn the heaps read as snow, the bags as hay bales.
+      const spoilMaterial = earthMaterial.clone();
+      spoilMaterial.color.set(0x5e4a38);
+      spoilMaterial.emissive.set(0x5e4a38);
+      resources.track(spoilMaterial);
+      flashable.push(spoilMaterial);
+      const spoil = new InstancedMesh(spoilGeometry, spoilMaterial, spoilCount);
       const spoilScale = new Vector3();
       let sp = 0;
       for (const side of [-1, 1] as const) {
@@ -1504,8 +1754,20 @@ export const deathSoldierScene: SceneDefinition = {
       }
       place.add(spoil);
 
-      const grassGeometry = resources.track(new CylinderGeometry(0.0, 0.016, 0.16, 3, 1));
-      grassGeometry.translate(0, 0.08, 0);
+      // Tufts of fine blades, not single spikes: one cone a tuft read as rows
+      // of stakes along the lip.
+      const blades: BufferGeometry[] = [];
+      for (let b = 0; b < 6; b += 1) {
+        const blade = new CylinderGeometry(0.0, 0.006, 0.13, 3, 1);
+        blade.translate(0, 0.065, 0);
+        blade.rotateZ(0.25 + (b % 3) * 0.12);
+        blade.rotateY((b / 6) * Math.PI * 2);
+        blades.push(blade);
+      }
+      const grassGeometry = resources.track(mergeGeometries(blades, false));
+      for (const blade of blades) {
+        blade.dispose();
+      }
       const grassCount = 1400;
       const grass = new InstancedMesh(grassGeometry, grassMaterial, grassCount);
       const scale = new Vector3();
@@ -1519,8 +1781,8 @@ export const deathSoldierScene: SceneDefinition = {
         );
         e.set(rng.range(-0.35, 0.35), rng.range(0, Math.PI * 2), rng.range(-0.35, 0.35));
         q.setFromEuler(e);
-        const h = rng.range(0.5, 1.5);
-        scale.set(0.6, h, 0.6);
+        const h = rng.range(0.6, 1.3);
+        scale.set(1, h, 1);
         m.compose(at, q, scale);
         grass.setMatrixAt(g, m);
       }
@@ -1567,10 +1829,39 @@ export const deathSoldierScene: SceneDefinition = {
     // so the two questions those objects are *for* were asked about things
     // the player could not see. It is the same ditch and the same arm's
     // reach; it is just not under his chin.
-    const packGeometry = resources.track(new CapsuleGeometry(0.21, 0.42, 4, 10));
-    const pack = new Mesh(packGeometry, clothMaterial);
-    pack.position.set(0.42, FLOOR + 0.22, -0.55);
-    pack.rotation.set(Math.PI / 2, 0, 0.18);
+    //
+    // A rucksack, standing: body, flap, side pouches, a bedroll strapped across
+    // the top. A capsule lying along the ditch was seen end-on from his seat
+    // and a blind critic read it as a boulder.
+    const pack = new Group();
+    const packBody = new Mesh(resources.track(new RoundedBoxGeometry(0.4, 0.44, 0.24, 3, 0.07)), clothMaterial);
+    packBody.position.y = 0.22;
+    pack.add(packBody);
+    const packFlap = new Mesh(resources.track(new RoundedBoxGeometry(0.41, 0.07, 0.26, 2, 0.03)), clothMaterial);
+    packFlap.position.set(0, 0.42, 0.012);
+    packFlap.rotation.x = 0.12;
+    pack.add(packFlap);
+    const pouchGeometry = resources.track(new RoundedBoxGeometry(0.09, 0.2, 0.16, 2, 0.035));
+    for (const side of [-1, 1]) {
+      const pouch = new Mesh(pouchGeometry, paintedMaterial);
+      pouch.position.set(side * 0.235, 0.16, 0.01);
+      pack.add(pouch);
+    }
+    const bedroll = new Mesh(resources.track(new CylinderGeometry(0.075, 0.075, 0.5, 12)), paintedMaterial);
+    bedroll.rotation.z = Math.PI / 2;
+    bedroll.position.set(0, 0.52, -0.02);
+    pack.add(bedroll);
+    const strapGeometry = resources.track(new BoxGeometry(0.035, 0.46, 0.012));
+    for (const side of [-1, 1]) {
+      const strap = new Mesh(strapGeometry, paintedMaterial);
+      strap.position.set(side * 0.1, 0.25, 0.126);
+      pack.add(strap);
+    }
+    // Small and to the right: it stands between his seat and the other man,
+    // and at full size it hid him.
+    pack.scale.setScalar(0.85);
+    pack.position.set(0.5, FLOOR, -0.6);
+    pack.rotation.set(-0.12, -0.35, 0.05);
     place.add(pack);
 
     // The letter, leaning against it. The pale thing in a dark slot.
@@ -1643,18 +1934,87 @@ export const deathSoldierScene: SceneDefinition = {
      * body as spectacle, and the cheapest way to obey that is to have nothing
      * that could become one.
      */
+    //
+    // The shape is a man lying on his side under the sheet, feet toward the
+    // seat: shoulder, ribs, hip, drawn-up knees, boots out of the near end and
+    // a capped head on a rolled jacket at the far one. It was a capsule, which
+    // seen end-on from four metres was a pale boulder to a blind critic.
+    // One smooth hull, not lumps — lumps read as a string of beads. A capsule
+    // reshaped along its length by a body's profile, flat underneath, laid
+    // out in the group's own frame (y up, floor at -0.3), then turned into the
+    // sheet's, whose quarter turn puts its local Z vertical.
     const sleeper = new Group();
-    const sheetGeometry = resources.track(new CapsuleGeometry(0.3, 1.1, 5, 12));
-    const sheet = new Mesh(sheetGeometry, sheetMaterial);
+    const profile = (keys: readonly (readonly [number, number])[], t: number): number => {
+      let previous = keys[0] ?? [0, 0];
+      for (const key of keys) {
+        if (t <= key[0]) {
+          const span = key[0] - previous[0];
+          const f = span > 0 ? (t - previous[0]) / span : 0;
+          const smooth = f * f * (3 - 2 * f);
+          return previous[1] + (key[1] - previous[1]) * smooth;
+        }
+        previous = key;
+      }
+      return previous[1];
+    };
+    // Head end (0) to feet (1): shoulder, waist, hip, knees, shins.
+    const HIGH = [[0, 0.12], [0.12, 0.24], [0.24, 0.4], [0.38, 0.3], [0.52, 0.41], [0.68, 0.3], [0.84, 0.22], [1, 0.17]] as const;
+    const WIDE = [[0, 0.3], [0.12, 0.4], [0.24, 0.52], [0.38, 0.42], [0.52, 0.48], [0.72, 0.38], [1, 0.3]] as const;
+    const sheetGeometry = resources.track(new CapsuleGeometry(0.3, 1.1, 8, 18, 14));
+    {
+      const positions = sheetGeometry.getAttribute('position');
+      for (let v = 0; v < positions.count; v += 1) {
+        const cx = positions.getX(v) / 0.3;
+        const along = positions.getY(v);
+        const cz = positions.getZ(v) / 0.3;
+        const t = (along + 0.85) / 1.7;
+        const up = cz > 0 ? cz * profile(HIGH, t) : cz * 0.03;
+        positions.setXYZ(v, cx * profile(WIDE, t) * 0.5, up - 0.27, along * 0.92 + 0.1);
+      }
+    }
+    sheetGeometry.rotateX(-Math.PI / 2);
+    sheetGeometry.computeVertexNormals();
+    // Typed wide: it swaps to the open sheet in `consume`.
+    const sheet = new Mesh<BufferGeometry, MeshStandardMaterial>(sheetGeometry, sheetMaterial);
     sheet.rotation.x = Math.PI / 2;
     sleeper.add(sheet);
-    const bootGeometry = resources.track(new BoxGeometry(0.14, 0.13, 0.26));
-    const boot = new Mesh(bootGeometry, paintedMaterial);
-    boot.position.set(-0.12, -0.14, 0.78);
-    boot.rotation.set(0.2, 0.3, 0);
+    // Boots out of the near end, one on the other as he lies on his side.
+    const bootGeometry = resources.track(new RoundedBoxGeometry(0.25, 0.11, 0.12, 2, 0.035));
+    const boot = new Group();
+    for (const [x, y, z] of [[-0.03, -0.24, 0.92], [0.04, -0.13, 0.9]] as const) {
+      const one = new Mesh(bootGeometry, paintedMaterial);
+      one.position.set(x, y, z);
+      one.rotation.set(0, 0.25, 0.15);
+      boot.add(one);
+    }
+    // The head, in a knit cap, on a rolled jacket at the far end.
+    const head = new Mesh(resources.track(new SphereGeometry(0.11, 14, 10)), clothMaterial);
+    head.position.set(-0.02, -0.14, -0.78);
+    head.scale.set(1, 1, 1.15);
+    boot.add(head);
     sleeper.add(boot);
-    sleeper.position.set(0.14, FLOOR + 0.3, -2.7);
+    const pillow = new Mesh(resources.track(new CapsuleGeometry(0.065, 0.26, 4, 10)), clothMaterial);
+    pillow.rotation.z = Math.PI / 2;
+    pillow.position.set(0, -0.235, -0.8);
+    sleeper.add(pillow);
+    sleeper.position.set(-0.14, FLOOR + 0.3, -2.7);
+    // Lying a little across the floor, so his length shows from the seat.
+    const SLEEPER_TURN = 0.3;
+    sleeper.rotation.y = SLEEPER_TURN;
     place.add(sleeper);
+    // The open sheet he leaves: a rumpled plane in the sheet's own frame.
+    const openSheet = resources.track(new PlaneGeometry(1.15, 1.9, 8, 12));
+    {
+      const positions = openSheet.getAttribute('position');
+      const crumple = rng.stream('sheet');
+      for (let v = 0; v < positions.count; v += 1) {
+        positions.setZ(v, Math.abs(crumple.range(0, 0.035)));
+      }
+      // Face it up: a plane's front is +Z, which the mesh's quarter turn points
+      // at the floor, and the open sheet was culled from every view above.
+      openSheet.rotateX(Math.PI);
+      openSheet.computeVertexNormals();
+    }
 
     /**
      * The other man, passing over. When the view lifts out of the body, a
@@ -1663,11 +2023,51 @@ export const deathSoldierScene: SceneDefinition = {
      * body: the sheet stays empty, and nothing that was him is shown.
      */
     const comrade = figureOfLight(resources, { height: 1.7, color: 0xffe2b8, accent: 0xb9a07a, seed: 5.3 });
-    comrade.group.position.set(0.1, FLOOR, -2.84);
+    comrade.group.position.set(-0.14, FLOOR, -2.84);
     comrade.group.visible = false;
     place.add(comrade.group);
     const comradeGlow = volumetricGlow(resources, { radius: 1.3, color: 0xffe6c0, intensity: 0, softness: 2.2 });
     place.add(comradeGlow.mesh);
+
+    /**
+     * Him. Knees up in front of him and his hands on them, at the foot of his
+     * own view: a blind critic watched the whole vignette and never once saw
+     * the man it is about, because the camera was all there was of him. A
+     * shape, as the other man is — cloth over knees, two hands, no face —
+     * and it stays where he sat when the view leaves, which is the whole of
+     * how his death is shown.
+     */
+    const self = new Group();
+    {
+      // Built round his eye, so the group can ride the view's own slump and
+      // heave (see the update) and the knees stay where a seated man's knees
+      // are in his own view; left behind when the view lifts out of him.
+      const limb = (from: Vector3, to: Vector3, radius: number, material: MeshStandardMaterial): void => {
+        const length = from.distanceTo(to);
+        const mesh = new Mesh(resources.track(new CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 4, 10)), material);
+        mesh.position.lerpVectors(from, to, 0.5);
+        mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize());
+        self.add(mesh);
+      };
+      for (const side of [-1, 1] as const) {
+        // Knees apart, either side of the kit he is looking at, low enough
+        // that only their tops and his hands are in frame.
+        const hip = new Vector3(side * 0.16, -0.78, 0.12);
+        const knee = new Vector3(side * 0.35, -0.47, -0.8);
+        const ankle = new Vector3(side * 0.36, -1.22, -1.02);
+        limb(hip, knee, 0.075, trouserMaterial);
+        limb(knee, ankle, 0.065, trouserMaterial);
+        const elbow = new Vector3(side * 0.42, -0.66, -0.32);
+        const wrist = new Vector3(side * 0.34, -0.43, -0.72);
+        limb(elbow, wrist, 0.045, trouserMaterial);
+        const hand = new Mesh(resources.track(new RoundedBoxGeometry(0.075, 0.03, 0.1, 2, 0.013)), handMaterial);
+        hand.position.set(side * 0.335, -0.405, -0.79);
+        hand.rotation.set(0.5, side * -0.25, side * 0.2);
+        self.add(hand);
+      }
+      self.position.set(0, EYE_SIT_AT, 2.0);
+    }
+    place.add(self);
 
     // --- what the ground does to the kit ------------------------------------
     //
@@ -1940,6 +2340,9 @@ export const deathSoldierScene: SceneDefinition = {
 
     let bodyDown = 0;
     let apart = 0;
+    let dustNow = 0;
+    const dust = blowingDust(resources, rng.stream('dust'));
+    context.scene.add(dust.points);
     let handedOver = false;
     /**
      * Wall-clock, never accumulated delta: the whole sensory envelope, the ring
@@ -2040,13 +2443,16 @@ export const deathSoldierScene: SceneDefinition = {
       }
       consumed = true;
 
-      // Flat and open on the floor. The capsule's own axis is its local Y and
-      // the mesh is already turned a quarter so that axis lies along the ditch,
-      // which puts local Z vertical — so flattening is one number.
-      sleeper.position.set(0.1, FLOOR + 0.03, -2.84);
+      // Flat and open on the floor: the sheet becomes a plain rumpled sheet,
+      // not the shape flattened (which would be an outline of him), and the
+      // boots and the head stop being drawn. The mesh's quarter turn puts its
+      // local Z vertical, so the plane lies on the floor as it is.
+      sleeper.position.set(-0.14, FLOOR + 0.03, -2.84);
       sleeper.rotation.set(0, 0.24, 0);
-      sheet.scale.set(1.3, 0.94, 0.1);
+      sheet.geometry = openSheet;
+      sheet.position.set(0, 0, 0);
       boot.visible = false;
+      pillow.rotation.set(0.2, 0.6, Math.PI / 2);
 
       if (letterPick?.id === 'hand-it-over') {
         letter.position.set(-0.24, FLOOR + 0.004, -2.1);
@@ -2211,6 +2617,12 @@ export const deathSoldierScene: SceneDefinition = {
         // safe to read on every frame of the scene.
         const since = blastAt === undefined ? 0 : elapsed - blastAt;
         const blast = overpressure(since, ARRIVAL_SECONDS);
+        // The dust: arrives with the wall, thins over twenty seconds, gone
+        // once the view is out of the ditch.
+        const afterArrival = blastAt === undefined ? -1 : since - ARRIVAL_SECONDS;
+        const dustAmount = afterArrival < 0 ? 0 : Math.min(1, afterArrival / 0.4) * (0.25 + 0.75 * Math.exp(-afterArrival / 9)) * (1 - apart);
+        dust.update(dustAmount, elapsed, context.camera.position);
+        dustNow = dustAmount;
         cloud.update(blastAt === undefined ? undefined : since, elapsed);
 
         // Inside the plateau of the light — `whiteout` is at 1 from 0.12s to
@@ -2320,13 +2732,17 @@ export const deathSoldierScene: SceneDefinition = {
         const rising = beat.id === 'lifting' ? ease.inOut(t) : beat.id === 'above' || beat.id === 'after' ? 1 : 0;
         const onward = beat.id === 'above' ? ease.out(t) : beat.id === 'after' ? 1 : 0;
         comrade.group.visible = standing > 0;
-        comrade.group.position.y = FLOOR + standing * 0.15 + rising * 2.5 + onward * 2.4;
-        comrade.group.position.z = -2.84 + onward * 1.6;
+        // Up and ahead of the view, where the lifted camera can see him: kept
+        // beside the ditch he was below the bottom of the aerial frame, and a
+        // blind critic saw the rising only in the caption.
+        comrade.group.position.y = FLOOR + standing * 0.15 + rising * 6 + onward * 3;
+        comrade.group.position.z = -2.84 - rising * 3 - onward * 3;
         setU(comrade.material, 'uTime', elapsed);
         setU(comrade.material, 'uResolve', Math.min(1, standing));
         comradeGlow.mesh.position.set(comrade.group.position.x, comrade.group.position.y + 0.9, comrade.group.position.z);
         comradeGlow.update(elapsed, context.camera);
-        setU(comradeGlow.material, 'uIntensity', standing * 0.9);
+        setU(comradeGlow.material, 'uIntensity', standing * 0.9 + rising * 0.5);
+        comradeGlow.mesh.scale.setScalar(1 + rising * 1.6);
         comradeRise = Math.max(standing * 0.5, rising);
 
         if (beat.id === 'sitting-down') {
@@ -2359,6 +2775,13 @@ export const deathSoldierScene: SceneDefinition = {
           2.0 + apart * 1.6 + drift * 1.3 + heaveNow.z + slam * 0.44,
         );
         context.rig.setRoll(bodyDown * 0.5 * (1 - apart) + heaveNow.roll);
+        // His body goes where the view goes while the view is still his — the
+        // heave, the shove, the slump — and stays sitting there when it
+        // leaves.
+        if (apart <= 0) {
+          self.position.copy(context.rig.position);
+          self.rotation.z = bodyDown * 0.5 + heaveNow.roll;
+        }
         context.rig.setSway(1 - bodyDown * 0.8 + apart * 0.5);
 
         // The heartbeat, and the frame tightening with it while there is still a
@@ -2400,7 +2823,9 @@ export const deathSoldierScene: SceneDefinition = {
         // Pincushion first — the world pulled inward, which is what pressure
         // does to a frame — and then a bulge under the light.
         grade.distortion = 0.02 + distress * 0.05 - apart * 0.052 - blast.press * 0.14 + blast.light * 0.05;
-        grade.grain = LIVING.grain + distress * 0.09 - apart * 0.04 + blast.deaf * 0.025;
+        // Restrained: a blind critic found the frames after the light buried in
+        // grain and murk, which hid the cloud it was meant to roughen.
+        grade.grain = Math.max(0, LIVING.grain + distress * 0.045 - apart * 0.04 + blast.deaf * 0.012);
         grade.exposure = (1.4 - distress * 0.18 + apart * 0.02) * (1 - blast.press * 0.34)
           + blast.light * 0.13;
         // The light itself: a full-frame wash and bloom, and nothing with a
@@ -2513,7 +2938,7 @@ export const deathSoldierScene: SceneDefinition = {
           const breath = Math.sin(elapsed * 0.52) * 0.012;
           sleeper.position.y = FLOOR + 0.3 + breath + (wokenEarly ? 0.05 : 0);
           sleeper.rotation.z = wokenEarly ? -0.22 : 0;
-          sleeper.rotation.y = wokenEarly ? 0.3 : 0;
+          sleeper.rotation.y = SLEEPER_TURN + (wokenEarly ? 0.3 : 0);
         }
 
         // What he is looking at, if he has chosen. Comes up over a second and a
@@ -2609,6 +3034,7 @@ export const deathSoldierScene: SceneDefinition = {
           surgeRadius: cloud.state.surgeRadius,
           surgeReach: Math.hypot(GROUND_ZERO.x, GROUND_ZERO.z - 2),
           comradeRise,
+          dust: dustNow,
         };
       },
       beat() {
