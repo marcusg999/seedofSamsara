@@ -51,6 +51,8 @@ body {
   letter-spacing: 0.015em;
   line-height: 1.5;
   color: #f4f0f8;
+  /* Balanced lines: a narrow phone left a single word alone on the second. */
+  text-wrap: balance;
   /* Its own backdrop, so the line stays readable against the Light as well as
      against the dark. Measured at 1.75:1 against a blown-out frame without it,
      which is below the 3:1 a large-text contrast target asks for. */
@@ -395,14 +397,31 @@ body {
   inset: 0 0 auto 0;
   width: 100%;
   height: auto;
-  max-height: 46vh;
+  /* What it lists is bounded in rebirth.ts, so this cap is a safety net, not
+     a crop: at 46vh the second life's list ran off the bottom mid-sentence
+     and took the button with it. */
+  max-height: 72vh;
   justify-content: flex-start;
   gap: 0.4rem;
   padding: 1.2rem 1.25rem 1.4rem;
-  background: linear-gradient(180deg, rgba(8, 7, 14, 0.9) 0%, rgba(8, 7, 14, 0.7) 60%, rgba(8, 7, 14, 0) 100%);
+  /* A real backing all the way down the text: the passage ends in a white-out,
+     and a gradient that thinned to nothing left the lower lines grey on peach. */
+  background: linear-gradient(180deg, rgba(8, 7, 14, 0.92) 0%, rgba(8, 7, 14, 0.86) 82%, rgba(8, 7, 14, 0) 100%);
 }
 
 .market.market--rebirth .market__title { font-size: clamp(1rem, 2vw, 1.25rem); }
-.market.market--rebirth .market__manifest { font-size: 0.82rem; line-height: 1.55; }
+.market.market--rebirth .market__manifest { font-size: 0.82rem; line-height: 1.55; color: #e2dbea; }
 .market.market--rebirth .market__verdict { font-size: 0.9rem; }
-.market.market--rebirth .market__nav { position: static; background: none; padding: 0.3rem 0 0; margin-top: 0.2rem; justify-content: center; }
+.market.market--rebirth .market__manifest-more { font-style: italic; opacity: 0.8; }
+@media (max-width: 34rem) {
+  .market.market--rebirth { padding: 0.9rem 1rem 1.1rem; gap: 0.3rem; }
+  .market.market--rebirth .market__manifest { font-size: 0.76rem; line-height: 1.45; }
+  .market.market--rebirth .market__verdict { font-size: 0.82rem; }
+}
+/* Sticky at the panel's foot: with large text the list can still outgrow the
+   panel, and the way out must never be what scrolls out of sight. */
+.market.market--rebirth .market__nav { position: sticky; bottom: -1.1rem; background: none; padding: 0.4rem 0 0.5rem; margin-top: 0.2rem; justify-content: center; }
+.market.market--rebirth > :not(.market__nav) { transition: opacity 1.2s ease; }
+.market.market--rebirth { transition: background-color 1.2s ease; }
+.market.market--rebirth.market--passing { background: none; }
+.market.market--rebirth.market--passing > :not(.market__nav) { opacity: 0; pointer-events: none; }
