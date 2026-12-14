@@ -37,6 +37,18 @@ export const SCENE_MANIFEST: readonly ManifestEntry[] = [
   { id: 'death.soldier', act: 'act1', status: 'implemented', note: 'Vignette 6: shot as a soldier in a war. Camera centers the dying soldier; the enemy is never the subject.' },
   { id: 'death.dmt', act: 'act1', status: 'implemented', note: 'Vignette 7. Experience only, no dosing or preparation detail.' },
 
+  // The special vignette, at the owner's direction: not a death. Leaving the
+  // body on purpose by the practised protocol, travelling, and coming back
+  // (research/lore-bible.md § 14).
+  { id: 'obe.protocol', act: 'special', status: 'implemented', note: 'Ninety minutes of sleep, waking still, the images, the weight, the vibrations, the roll out.' },
+  { id: 'obe.outside', act: 'special', status: 'implemented', note: 'From the ceiling: two people asleep, one of them him, and the cord.' },
+  { id: 'obe.someone-you-love', act: 'special', status: 'implemented', note: 'His brother asleep far away; a detail confirmed in the morning.' },
+  { id: 'obe.another-world', act: 'special', status: 'implemented', note: 'A world under two suns, and others there awake.' },
+  { id: 'obe.another-time', act: 'special', status: 'implemented', note: 'The Giza plateau while the work is still going on.' },
+  { id: 'obe.the-construct', act: 'special', status: 'implemented', note: 'The lattice round the world, the light inside it, and out through it.' },
+  { id: 'obe.halls-of-amenti', act: 'special', status: 'implemented', note: 'The Halls of Amenti, also called the Akashic records: every record kept, and any of them opens.' },
+  { id: 'obe.return', act: 'special', status: 'implemented', note: 'The cord pulls; morning in the same bed, and what came back.' },
+
   // Act 2 — the Threshold, built from Moody's recurring elements.
   { id: 'threshold.pronounced-dead', act: 'act2', status: 'implemented', note: 'Hearing yourself pronounced dead.' },
   { id: 'threshold.buzzing', act: 'act2', status: 'implemented', note: 'The buzzing or ringing.' },
