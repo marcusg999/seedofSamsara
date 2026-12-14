@@ -539,6 +539,7 @@ test.describe('the brief', () => {
     expect(Math.max(at(seen.pictures, 'atlas'), at(seen.picturesLater, 'atlas')), 'the pictures are the generated images, not noise').toBe(1);
     expect(Math.max(at(seen.vibrations, 'vibration'), at(seen.shaking, 'vibration')), 'the vibrations build').toBeGreaterThan(0.3);
     expect(at(seen.outside, 'generated'), 'the two of them in the bed are the sculpted mesh').toBe(1);
+    expect(at(seen.rolled, 'generated'), 'and the same mesh is the body he lies in').toBe(1);
     expect(seen.rolledLeft, 'the roll is offered as a choice').toBe(true);
     expect(at(seen.rolled, 'rolled'), 'he rolled').toBe(1);
     expect(at(seen.rolled, 'rise'), 'and rose to the ceiling').toBe(1);

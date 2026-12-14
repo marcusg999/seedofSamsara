@@ -85,7 +85,9 @@ export function eyelids(tracker: ResourceTracker): Eyelids {
         float slot = mod(floor(cycle), 4.0);
         float which = slot < 0.5 ? 2.0 : slot < 1.5 ? 1.0 : slot < 2.5 ? 0.0 : 3.0;
         float phase = fract(cycle);
-        float life = smoothstep(0.0, 0.35, phase) * (1.0 - smoothstep(0.7, 1.0, phase));
+        // Held for most of its turn: forming and fading over a third each, a
+        // picture was only whole for a moment and most frames held nothing.
+        float life = smoothstep(0.0, 0.18, phase) * (1.0 - smoothstep(0.82, 1.0, phase));
         vec2 local = p / (1.15 + phase * 0.35) + vec2(0.5);
         local += vec2(sin(uTime * 0.21 + which), cos(uTime * 0.17 + which * 2.0)) * 0.015;
         vec2 cell = vec2(mod(which, 2.0), 1.0 - floor(which / 2.0)) * 0.5;
@@ -95,27 +97,35 @@ export function eyelids(tracker: ResourceTracker): Eyelids {
         float form = smoothstep(0.0, 0.25, life - fbm(vec3(p * 3.5 + which, uTime * 0.05), 3) * 0.6 + 0.2);
         float specks = smoothstep(0.66, 0.82, fbm(vec3(p * 9.0 + 3.1, uTime * 0.11), 3));
         vec3 speckTint = mix(vec3(0.42, 0.25, 0.85), vec3(0.95, 0.72, 0.32), smoothstep(0.3, 0.7, fbm(vec3(p * 1.7 - 2.0, uTime * 0.05), 3)));
-        vec3 pictures = image * 1.7 * frame * form + speckTint * specks * 0.35;
+        vec3 pictures = image * 1.7 * frame * form + speckTint * specks * 0.12;
         colour += pictures * uPictures;
 
         // The vibration: a current rising through him from the chest (low in
         // the frame), drawn as fine filaments of light streaming upward and
         // writhing, with a shiver over the whole field. Concentric rings read
         // as a sonar icon to a blind critic, horizontal bands as scanlines.
-        vec2 chest = vec2(0.0, -0.62);
+        vec2 chest = vec2(0.0, -0.5);
         float d = length(p - chest);
         float bend = fbm(vec3(p * vec2(1.5, 0.8), uTime * 0.35), 2) * 1.6;
         float ridge = 1.0 - abs(fbm(vec3(p.x * 7.0 + bend, p.y * 1.1 - uTime * 2.2, uTime * 0.5), 3) * 2.0 - 1.0);
         float filaments = pow(clamp(ridge, 0.0, 1.0), 9.0);
         float ridge2 = 1.0 - abs(fbm(vec3(p.x * 15.0 - bend * 1.3, p.y * 2.0 - uTime * 3.4, uTime * 0.7 + 4.0), 2) * 2.0 - 1.0);
         float fine = pow(clamp(ridge2, 0.0, 1.0), 14.0);
-        float reach = smoothstep(1.7, 0.15, d);
+        // Out of the chest and up: a cone that widens as it rises, with a
+        // bright source where it starts. Spread evenly over the frame the
+        // filaments read to a blind critic as aurora curtains, from nowhere,
+        // and so did a cone wide enough to fill the frame by the top.
+        float rise = max(0.0, p.y - chest.y);
+        float cone = smoothstep(0.06 + rise * 0.32, 0.0, abs(p.x - chest.x));
+        float reach = cone * smoothstep(1.15, 0.05, rise);
         float surge = 0.75 + 0.25 * sin(uTime * 5.3 + p.y * 3.0);
         float shiver = fbm(vec3(p * 40.0, uTime * 9.0), 2);
-        vec3 current = vec3(0.62, 0.76, 1.0) * (filaments * 1.1 + fine * 0.6) * reach * surge
-          + vec3(0.35, 0.4, 0.6) * shiver * 0.25;
+        vec3 current = vec3(0.62, 0.76, 1.0) * (filaments * 1.7 + fine * 0.9) * reach * surge
+          + vec3(0.35, 0.4, 0.6) * shiver * 0.45 * reach;
+        float source = exp(-d * d * 14.0);
+        current += vec3(0.7, 0.82, 1.0) * source * (0.8 + 0.3 * sin(uTime * 7.0));
         colour += current * uVibration;
-        alpha = max(alpha, uVibration * ((filaments * 0.55 + fine * 0.3) * surge + 0.1) * reach);
+        alpha = max(alpha, uVibration * (((filaments * 0.55 + fine * 0.3) * surge + 0.1) * reach + source * 0.5));
 
         gl_FragColor = vec4(colour, clamp(alpha, 0.0, 1.0));
       }

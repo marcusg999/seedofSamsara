@@ -1,4 +1,4 @@
-import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Rng } from './rng';
 import type { ResourceTracker } from './disposal';
 import type { SoulState } from './soul';
@@ -64,6 +64,13 @@ export interface SceneInstance {
    * something it cannot read off a beat — how far a phantom has resolved, say.
    */
   probe?(): Readonly<Record<string, number>>;
+  /**
+   * Where a discarnate scene wants the spirit body this frame, when the
+   * default (below and just ahead of the eye) would sit on the scene's own
+   * subject: looking straight down at a bed, it covered the people in it.
+   * Undefined keeps the default.
+   */
+  spiritAnchor?(): Vector3 | undefined;
 }
 
 export interface SceneExit {
