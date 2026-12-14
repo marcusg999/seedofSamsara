@@ -105,6 +105,13 @@ const JOURNEYS: readonly Journey[] = [
     ],
   },
 
+  // The special vignette: front matter, the protocol, out, each destination,
+  // and back into the body.
+  ...['obe.someone-you-love', 'obe.another-world', 'obe.another-time', 'obe.the-construct', 'obe.halls-of-amenti'].map((destination) => ({
+    name: `the out-of-body vignette, by way of ${destination}`,
+    steps: ['vignette-select', 'obe.protocol', 'obe.outside', destination, 'obe.return'],
+  })),
+
   {
     name: 'the DMT thread: hyperspace and being sent back',
     steps: ['death.dmt', 'dmt.hyperspace', 'dmt.sent-back'],

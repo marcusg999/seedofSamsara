@@ -446,4 +446,156 @@ test.describe('the brief', () => {
 
     await watcher.assertClean('while the cloud came and the men passed over');
   });
+
+  test('leaving the body on purpose: the protocol, the roll, five places, and the morning', async ({ page }) => {
+    const watcher = new GateWatcher(page);
+    await page.goto('/');
+    await waitForReady(page);
+    await clickFirst(page);
+
+    // The owner's special vignette. Read from the scenes' probes and the exit
+    // registry, so a roll that never rolls, a place that is not offered, or a
+    // morning that forgets where he went fails here.
+    const seen = await page.evaluate(async () => {
+      const api = globalThis.__game;
+      if (!api) {
+        throw new Error('test API missing');
+      }
+      const frames = (count: number): Promise<void> =>
+        new Promise<void>((resolve) => {
+          let left = count;
+          const tick = (): void => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      const reach = async (id: string): Promise<Readonly<Record<string, number>>> => {
+        for (let guard = 0; guard < 24 && api.beat()?.id !== id; guard += 1) {
+          api.advanceBeat();
+          await frames(2);
+        }
+        await frames(6);
+        return { ...(api.probe() ?? {}) };
+      };
+      const click = (label: string): boolean => {
+        const button = [...document.querySelectorAll<HTMLButtonElement>('.overlay__button')].find((b) => b.textContent === label);
+        button?.click();
+        return button !== undefined;
+      };
+
+      await api.goTo('obe.protocol');
+      await frames(6);
+      const pictures = await reach('pictures');
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 3000);
+      });
+      const picturesLater = { ...(api.probe() ?? {}) };
+      const vibrations = await reach('vibrations');
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 4000);
+      });
+      const shaking = { ...(api.probe() ?? {}) };
+      await reach('the-roll');
+      const rolledLeft = click('Roll to the left');
+      // The roll takes real seconds on the wall clock.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 5500);
+      });
+      await frames(4);
+      const rolled = { ...(api.probe() ?? {}) };
+      const out = api.offeredExits().map((offer) => offer.exitId);
+
+      await api.goTo('obe.outside');
+      await frames(6);
+      await reach('where');
+      await frames(4);
+      const places = api.offeredExits().map((offer) => offer.exitId);
+      const outside = { ...(api.probe() ?? {}) };
+
+      await api.goTo('obe.halls-of-amenti');
+      await frames(6);
+      await reach('look');
+      await frames(4);
+      click('His own record');
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 4500);
+      });
+      await frames(4);
+      const halls = { ...(api.probe() ?? {}) };
+
+      await api.goTo('obe.return');
+      await frames(6);
+      const morning = await reach('kept');
+      return { pictures, picturesLater, shaking, vibrations, rolledLeft, rolled, out, places, outside, halls, morning };
+    });
+
+    const at = (probe: Readonly<Record<string, number>>, key: string): number => probe[key] ?? -1;
+    expect(Math.max(at(seen.pictures, 'pictures'), at(seen.picturesLater, 'pictures')), 'the pictures come behind his eyelids').toBeGreaterThan(0.3);
+    expect(Math.max(at(seen.pictures, 'atlas'), at(seen.picturesLater, 'atlas')), 'the pictures are the generated images, not noise').toBe(1);
+    expect(Math.max(at(seen.vibrations, 'vibration'), at(seen.shaking, 'vibration')), 'the vibrations build').toBeGreaterThan(0.3);
+    expect(at(seen.outside, 'generated'), 'the two of them in the bed are the sculpted mesh').toBe(1);
+    expect(seen.rolledLeft, 'the roll is offered as a choice').toBe(true);
+    expect(at(seen.rolled, 'rolled'), 'he rolled').toBe(1);
+    expect(at(seen.rolled, 'rise'), 'and rose to the ceiling').toBe(1);
+    expect(seen.out, 'from the ceiling he can turn and look down').toContain('out');
+    for (const place of ['someone', 'world', 'time', 'construct', 'halls']) {
+      expect(seen.places, `the view from the ceiling offers "${place}"`).toContain(place);
+    }
+    expect(at(seen.halls, 'loaded'), 'every record in the Halls loads').toBe(4);
+    expect(at(seen.halls, 'open'), 'his own record opens').toBeGreaterThan(0.9);
+    expect(at(seen.morning, 'went'), 'the morning knows he went to the Halls').toBe(5);
+
+    await watcher.assertClean('while he left his body and came back');
+  });
+
+  test('the people he visits out of the body are sculpted meshes, not primitives', async ({ page }) => {
+    const watcher = new GateWatcher(page);
+    await page.goto('/');
+    await waitForReady(page);
+    await clickFirst(page);
+
+    // Each generated mesh falls back to primitives if it fails to load, and a
+    // fallback renders without an error, so only the scenes' probes can tell
+    // a scene that lost its people from one that has them.
+    const seen = await page.evaluate(async () => {
+      const api = globalThis.__game;
+      if (!api) {
+        throw new Error('test API missing');
+      }
+      const frames = (count: number): Promise<void> =>
+        new Promise<void>((resolve) => {
+          let left = count;
+          const tick = (): void => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+            } else {
+              requestAnimationFrame(tick);
+            }
+          };
+          requestAnimationFrame(tick);
+        });
+      await api.goTo('obe.someone-you-love');
+      await frames(6);
+      const brother = { ...(api.probe() ?? {}) };
+      await api.goTo('obe.another-time');
+      await frames(6);
+      const giza = { ...(api.probe() ?? {}) };
+      await api.goTo('obe.another-world');
+      await frames(6);
+      const world = { ...(api.probe() ?? {}) };
+      return { brother, giza, world };
+    });
+
+    expect(seen.brother['sculpted'] ?? -1, 'his brother on the sofa is the sculpted mesh').toBe(1);
+    expect(seen.giza['crowd'] ?? -1, 'the hauling crew is the sculpted mesh, every man').toBe(24);
+    expect(seen.world['beings'] ?? -1, 'the four on the shore are the sculpted mesh').toBe(4);
+    expect(seen.world['backdrop'] ?? -1, 'the other world is the generated picture, not a fallback').toBe(1);
+    await watcher.assertClean('while he visited his brother, Giza and the other world');
+  });
 });
