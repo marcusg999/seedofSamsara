@@ -48,24 +48,35 @@ Each sphere has its own visual grammar.
 - Plato, Republic Book X, the Myth of Er: souls choose their lots, then drink from
   the river of forgetting.
 - Egyptian Book of the Dead: the weighing of the heart.
+- The out-of-body sources cited in research/lore-bible.md (`L-OBE-*`): the
+  deliberate out-of-body vignette. They are named there and never in the game.
 - Franchezzo, A Wanderer in the Spirit Lands (1896), full text:
   https://archive.org/stream/wandererinspirit1896fran/wandererinspirit1896fran_djvu.txt
   A spirit who refuses rest, wanders dark lower regions shaped by his own passions
   and attachments, and rises by serving and rescuing other lost souls.
 
-## Act 1 — The Death Vignettes (first person, under 3 minutes each)
-Each vignette is a slice of a specific person's life, then their death. The player
-should care about this person before they die.
-1. Car crash
-2. Fall from a cliff while hiking
-3. Shot by a police officer
-4. Killed in a bomb blast
-5. Heart attack
-6. Shot as a soldier in a war
-7. Smoke DMT (the edge case: the player may be sent back, the classic
+## Act 1 — The Vignettes (first person)
+Four vignettes, and these four are the whole set. Each is a slice of a specific
+person's life, and the player should care about this person before the end.
+1. Heart attack
+2. Shot as a soldier in a war
+3. Smoke DMT (the edge case: the player may be sent back, the classic
    "it is not your time" NDE, which unlocks an alternate thread)
+4. Leaving the body on purpose (the last vignette, and the only one taken
+   deliberately): a deliberate out-of-body experience as a way to see while
+   living what dying is. The vignette shows the preparation (ninety minutes of
+   sleep, waking without moving, the pictures behind the eyelids, the weight,
+   the vibrations), then he rolls out, floats to the ceiling, turns, and sees
+   two bodies in the bed: his partner's and his own. From there he can travel
+   to someone he loves, to another world, to another time, out past the edge
+   of the construct, or to the Halls of Amenti (the Akashic records), until
+   the cord brings him back into the body at first light. It is not a death:
+   it does not enter the afterlife, and what he learns carries over as wisdom.
 
-Pacing rule: the player reaches the afterlife within three minutes. Where nothing
+Pacing rule: the player reaches the afterlife within three minutes (each death
+vignette is under three minutes). The out-of-body vignette may run longer: it
+is also showing the player how to prepare for one, and the preparation takes
+the time it takes. Where nothing
 is being decided, the vignette holds its closing image briefly and then lets go by
 itself, so a player who only watches still crosses over in time, and a player who
 wants to go sooner always can. Where a choice is open, the scene waits for the
@@ -75,11 +86,10 @@ the authored time, not a clock run against the player.
 
 Treatment rule: death is conveyed through perception, not gore. Time slows, sound
 drops out, color drains, then the camera lifts out of the body and sees the scene
-from above. The police shooting centers the victim's humanity and
-the injustice. The soldier's death centers the person dying, not the enemy and
-not the act, and carries no verdict on the war itself. In both, those doing the
-killing are never the camera's subject. Content notes appear
-before the game, and the player chooses a vignette or takes a random death.
+from above. The soldier's death centers the person dying, not the enemy and
+not the act, and carries no verdict on the war itself; those doing the killing
+are never the camera's subject. Content notes appear before the game, and the
+player chooses a vignette.
 
 Each death sets the starting state of the afterlife: violent, unjust deaths begin
 with heavy attachment (rage, fear, unfinished business); peaceful deaths begin light.
@@ -149,5 +159,5 @@ grim, like choosing which mountain to climb.
 
 ## Quality gates
 Zero console errors, zero uncaught exceptions, zero WebGL warnings, zero softlocks
-across an automated playthrough of all seven vignettes, both paths and every Life
+across an automated playthrough of all four vignettes, both paths and every Life
 Market checkout. Every change re-runs the gate. See CLAUDE.md.
