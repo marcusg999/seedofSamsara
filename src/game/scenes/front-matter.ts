@@ -118,6 +118,10 @@ export const contentNotesScene: SceneDefinition = {
           + 'The experience only: nothing is obtained, prepared or taken on screen or in text, and no '
           + 'substance, quantity or method is named.',
         'A life review in which you feel a moment of your life as another person felt it.',
+        // The special vignette. Sleep paralysis frightens some people; say so,
+        // and say what the vignette does not contain.
+        'Leaving the body during sleep: sleep paralysis, heaviness, vibration and a roaring sound, shown '
+          + 'from inside. No threatening presence appears. He travels and comes back unharmed.',
         // The birth at the end of the loop. The notes say what it contains and,
         // as with vignette 6, what it refuses — the refusals are the part a
         // player may actually want to know in advance (CLAUDE.md § Content rules).
@@ -168,6 +172,8 @@ export const vignetteSelectScene: SceneDefinition = {
     // Vignette 7, the edge case: the one death the player can survive
     // (GAME_BRIEF.md § Act 1).
     { id: 'dmt', label: 'Smoke DMT', to: 'death.dmt' },
+    // The special vignette: not a death at all.
+    { id: 'out-of-body', label: 'Leave the body on purpose', to: 'obe.protocol' },
   ],
   create(context: SceneContext): SceneInstance {
     const field = quietField(context, 'living');
@@ -177,12 +183,15 @@ export const vignetteSelectScene: SceneDefinition = {
     context.audio.drone(0.1, 48);
 
     overlay = new Overlay({
-      title: 'Seven deaths. Three are built.',
+      // Four ways across, and the owner's word that the fourth is the last:
+      // nothing here promises vignettes that will not come.
+      title: 'Choose how you go.',
       body:
-        'The finished game lets you choose your death or take a random one. Three of the seven '
-        + 'are built end to end: an ordinary evening and a heart that stops; a fourth morning in '
-        + 'a ditch at the edge of somebody’s orchard; and the edge case — the only one of the '
-        + 'seven you can come back from.',
+        'An ordinary evening, and a heart that stops. A fourth morning in a ditch at the edge '
+        + 'of somebody’s orchard. The edge case: the one death you can come back from. And the '
+        + 'last, which you go into on purpose: a man who goes to bed meaning to leave his body, '
+        + 'and does — the way those who practise it say anyone can, to see while living what '
+        + 'dying is.',
       actions: [
         {
           id: 'heart-attack',
@@ -208,8 +217,15 @@ export const vignetteSelectScene: SceneDefinition = {
             context.audio.start();
           },
         },
+        {
+          id: 'out-of-body',
+          label: 'Leave the body on purpose',
+          exit: 'out-of-body',
+          onPick: () => {
+            context.audio.start();
+          },
+        },
       ],
-      hint: 'The other four vignettes, refusing the Light, and the past-life thread are planned, not built.',
     });
     overlay.focusFirst();
 
