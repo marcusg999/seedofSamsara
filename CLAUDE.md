@@ -186,4 +186,41 @@ If a test is wrong, fix the test and say why in the commit message.
   every time, so it never saw it. Bound what a panel lists in code, keep its
   way out sticky, and capture a second and third life, at a large text size,
   before calling it done.
+- People built from primitives read as toys to every blind critic, however
+  carefully posed: dolls in a bed, a ball on a sofa, pawns on a ramp, round
+  after round. Where a scene's subject is a person, use a sculpted mesh
+  (`systems/models.ts`, generated from a reference image) and keep the
+  primitives only as the fallback if it fails to load. A fallback renders
+  without an error, so give the scene a probe that says which one is showing,
+  and assert it in the gate.
+- A path between two guessed points is not the surface. The Giza crew stood on
+  a line drawn from the ramp's foot to its top, which ran up to half a metre
+  under the ramp: the men were sunk to the knees and the block to its top, and
+  every frame looked like a view from above. Take the endpoints from the mesh
+  itself (`applyMatrix4(ramp.matrixWorld)`).
+- Contour bands on a soft surface are not always quantisation. The bed's duvet
+  showed hard iso-height bands through a half-float pipeline; rendering the same
+  frame with the moon's shadow switched off made it smooth. Settle a rendering
+  artifact with a one-variable experiment before changing anything, and don't
+  "fix" the post stack for what the shadow map did.
+- A pattern drawn from noise alone reads as mould or stains, not as pictures.
+  Imagery that must be recognised (hypnagogic images behind closed eyes) needs
+  real pictures, dissolved in and out; noise is for texture, not for subjects.
+- `traverse` walks hidden subtrees. Listing "visible" meshes with
+  `scene.traverse(o => o.visible)` reported a head that was not drawn, because
+  its parent group was hidden, and sent the hunt for a stray strip the wrong
+  way. Use `traverseVisible`, and settle which mesh draws a pixel by hiding
+  candidates one at a time against a frame that is not changing.
+- A ray search for a body part needs a band that excludes its neighbours. The
+  highest point "below the heads" was the man's chin, and the cord came out of
+  his face. Verify a searched-for anchor in a frame before calling it found.
+- The gap between an answer and the next offer is a softlock window too. The
+  OBE protocol's roll answered the question and then animated a four-second
+  rise before offering anything, so for those seconds nothing was in front of
+  the player. One gate run passed it by luck of frame rate and the next failed.
+  Register a timed release the moment the answer is taken, not when the
+  animation ends. Fixing that one scene and re-running the gate then found the
+  same gap in the brother's journey, and an audit found it in all five
+  journeys: the rule above about auditing every scene at once applies to this
+  shape as much as to a missing `takeExit`.
 - Add to this section every time a mistake is made or narrowly avoided.

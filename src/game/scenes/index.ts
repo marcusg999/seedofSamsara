@@ -11,6 +11,14 @@ import { marketAisleScenes, marketCheckoutScene } from './market';
 import { riverOfForgettingScene, rebirthScene } from './rebirth';
 import { birthScene } from './birth';
 import { earthboundScene, mistScene, voidScene } from './refuse-lower';
+import { obeOutsideScene, obeProtocolScene, obeReturnScene } from './out-of-body';
+import {
+  obeAnotherTimeScene,
+  obeAnotherWorldScene,
+  obeSomeoneYouLoveScene,
+  obeHallsOfAmentiScene,
+  obeTheConstructScene,
+} from './out-of-body-journeys';
 
 /**
  * Every scene the game has actually built. The manifest in `../manifest.ts`
@@ -66,6 +74,14 @@ export function createSceneGraph(): SceneGraph {
     earthboundScene,
     mistScene,
     voidScene,
+    obeProtocolScene,
+    obeOutsideScene,
+    obeSomeoneYouLoveScene,
+    obeAnotherWorldScene,
+    obeAnotherTimeScene,
+    obeTheConstructScene,
+    obeHallsOfAmentiScene,
+    obeReturnScene,
   );
 }
 

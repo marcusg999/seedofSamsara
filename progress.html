@@ -88,7 +88,7 @@
           <li>typecheck <b>&check;</b></li>
           <li>lint <b>&check;</b></li>
           <li>build <b>&check;</b></li>
-          <li>playthrough <b>&check;</b> 22 passed, 8 skipped <em>(as of the previous pass)</em></li>
+          <li>playthrough <b>&check;</b> 35 passed, 5 skipped <em>(the out-of-body pass, on the code as committed)</em></li>
         </ul>
         <ul class="notes">
           <li>
@@ -244,6 +244,12 @@
             <tr><td>Vignette 7: the threshold of it (<code>death.dmt</code>)</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-ok">phantoms: pass, round 3</span></td><td>n/a &mdash; new this pass</td></tr>
             <tr><td>Hyperspace and the entities (<code>dmt.hyperspace</code>)</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-ok">phantoms: pass, round 3</span></td><td>n/a &mdash; new this pass</td></tr>
             <tr><td>Being sent back (<code>dmt.sent-back</code>)</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-todo">not judged</span></td><td>n/a &mdash; new this pass</td></tr>
+            <tr><td>Out of the body: the protocol, the roll-out and the return (<code>obe.protocol</code>, <code>obe.outside</code>, <code>obe.return</code>)</td><td><span class="tag t-ok">built</span></td><td>round 3</td><td><span class="tag t-warn">NO</span> &mdash; fixes since not re-judged</td></tr>
+            <tr><td>Out of the body: his brother (<code>obe.someone-you-love</code>)</td><td><span class="tag t-ok">built</span></td><td>round 2</td><td><span class="tag t-warn">NO</span> &mdash; fixes since not re-judged</td></tr>
+            <tr><td>Out of the body: another world (<code>obe.another-world</code>)</td><td><span class="tag t-ok">built</span></td><td>round 2</td><td><span class="tag t-warn">NO</span> &mdash; rewritten since, not re-judged</td></tr>
+            <tr><td>Out of the body: another time, Giza (<code>obe.another-time</code>)</td><td><span class="tag t-ok">built</span></td><td>round 2</td><td><span class="tag t-warn">NO</span> &mdash; reworked since, not re-judged</td></tr>
+            <tr><td>Out of the body: the construct (<code>obe.the-construct</code>)</td><td><span class="tag t-ok">built</span></td><td>round 2</td><td><span class="tag t-ok">pass (narrow)</span></td></tr>
+            <tr><td>Out of the body: the Halls of Amenti (<code>obe.halls-of-amenti</code>)</td><td><span class="tag t-ok">built</span></td><td>round 2</td><td><span class="tag t-ok">pass</span></td></tr>
             <tr><td>Shader &amp; post-processing pipeline</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-todo">not judged</span></td><td>n/a</td></tr>
             <tr><td>Audio</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-todo">not judged</span></td><td>stills carry no audio</td></tr>
             <tr><td>Controls and camera</td><td><span class="tag t-ok">built</span></td><td><span class="tag t-todo">not judged</span></td><td>see limitation below</td></tr>
@@ -466,6 +472,38 @@
 
       <h2>What changed this pass</h2>
       <div class="panel">
+        <p style="margin:0 0 0.6rem">
+          <strong>The last vignette: leaving the body on purpose.</strong> A deliberate
+          out-of-body experience, offered on the select screen as a way to see while living
+          what dying is. <code>obe.protocol</code> plays the preparation (bed, ninety minutes of
+          sleep, waking without moving, the pictures behind the eyelids, the weight, the
+          vibrations) and the roll out to the ceiling; <code>obe.outside</code> turns him over to
+          see the two of them asleep, the thread from his chest, and offers five journeys: his
+          brother, another world, Giza while the pyramids are built, past the edge of the
+          construct, and the Halls of Amenti. <code>obe.return</code> drops him back into the body
+          at first light. The sources are named only in <code>research/lore-bible.md</code>
+          (<code>L-OBE-*</code>), never in the game.
+        </p>
+        <ul class="notes">
+          <li>
+            <strong>People are sculpted meshes.</strong> The couple, the brother, the Giza crew and
+            the four on the other world's shore are generated meshes, each with a primitive
+            fallback and a probe; the gate asserts the mesh is the one showing.
+          </li>
+          <li>
+            <strong>Owner directions this pass:</strong> darker skin for the man, his brother and
+            the Egyptians; a bed twice the size, with the blanket covering all of it; the select
+            screen rewritten around four vignettes, with no promise of unbuilt ones.
+          </li>
+          <li>
+            <strong>Critic state:</strong> the Halls and the construct passed blind. The bedroom
+            arc, the brother, the other world and Giza failed their last rounds; every finding
+            was acted on (bedroom: feet, POV pillow and strip, phone, cord, pictures, vibration
+            filaments, shadows; brother: framing and the stir; world: rewritten around a generated
+            backdrop and sculpted beings; Giza: side-on ramp from the mesh's own surface, crowd
+            variety, no torches), and none has been re-judged since.
+          </li>
+        </ul>
         <p style="margin:0 0 0.6rem">
           <strong>The loop has its other door: <code>light.birth</code>.</strong> The run used to end
           on an abstract fade &mdash; the river took the particulars, rebirth wrote down what
