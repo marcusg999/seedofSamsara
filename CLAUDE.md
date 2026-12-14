@@ -223,4 +223,22 @@ If a test is wrong, fix the test and say why in the commit message.
   same gap in the brother's journey, and an audit found it in all five
   journeys: the rule above about auditing every scene at once applies to this
   shape as much as to a missing `takeExit`.
+- A mesh that replaces a stand-in inherits none of the stand-in's hard-won
+  flags. The procedural duvet took no shadow because the moon's shadow map
+  banded it; the generated bed that replaced it took the window wall's shadow
+  over all but a patch and rendered as a black hole in the bed. When swapping
+  a mesh in, copy the old one's `castShadow`/`receiveShadow` and read why.
+- A camera pressed against a surface sees nothing. Facing the ceiling from a
+  hand's breadth away, a 60-degree frame holds about 25cm of plaster: a flat
+  dark field, whatever the lighting. To say "close to X", show X receding in
+  perspective with something recognisable beyond it.
+- Glossy glass in front of the camera mirrors any light placed near the eye
+  (a fill light by the pillow) as a disc in the middle of the window, and a
+  blind critic took it for the moon at dawn. Glass that does not need
+  reflections should not be able to make them.
+- "Faceted" in a critique is not always a normals problem. The generated
+  duvet was called faceted terrain; averaging its normals across index
+  neighbours made it look MORE like low-poly planes, and a one-variable A/B
+  (passes 0 vs 3) showed the untouched normals read as cloth. Run the A/B
+  before keeping any shading "fix".
 - Add to this section every time a mistake is made or narrowly avoided.

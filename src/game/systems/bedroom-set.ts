@@ -1,8 +1,7 @@
 /**
  * The bedroom the out-of-body vignette is set in (`scenes/out-of-body.ts`):
  * a bed against the back wall, a window opposite with the night outside it, a
- * dresser with a clock on it, a wardrobe, a chair with yesterday's clothes on
- * it, a nightstand with a phone, and a door.
+ * dresser with a clock on it, a wardrobe, a nightstand, his phone, and a door.
  *
  * Built so that one set serves three views of the same room. In `obe.protocol`
  * the player lies in the bed, head on the pillow, looking down the length of
@@ -33,7 +32,9 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
+  Plane,
   PlaneGeometry,
   PointLight,
   Raycaster,
@@ -56,7 +57,6 @@ import { canvas2d, canvasCloth, plaster, speckle, toTexture, woodGrain } from '.
 import { volumetricGlow } from './forms';
 import { setU } from './glsl';
 import { sculptedHead } from './sculpted-head';
-import { fitModel } from './models';
 
 // --- dimensions ------------------------------------------------------------------
 
@@ -114,9 +114,11 @@ export function nightSky(rng: Rng): HTMLCanvasElement {
   }
   // The moon, low and to the left.
   const moon = ctx.createRadialGradient(150, 170, 4, 150, 170, 70);
+  // A soft limb and a wide glow: a hard-edged core, magnified by the window,
+  // read to a blind critic as a white square.
   moon.addColorStop(0, 'rgba(250, 248, 236, 1)');
-  moon.addColorStop(0.28, 'rgba(236, 238, 246, 0.95)');
-  moon.addColorStop(0.34, 'rgba(160, 182, 230, 0.35)');
+  moon.addColorStop(0.22, 'rgba(236, 238, 246, 0.9)');
+  moon.addColorStop(0.4, 'rgba(160, 182, 230, 0.3)');
   moon.addColorStop(1, 'rgba(60, 80, 140, 0)');
   ctx.fillStyle = moon;
   ctx.beginPath();
@@ -373,6 +375,11 @@ export interface BedroomSet {
    * Used only for views from outside his body.
    */
   useGeneratedSleepers(model: Object3D): void;
+  /**
+   * Cut the generated bed away round his head, for the views from inside his
+   * body: the eye would otherwise be inside his own face. Her side is kept.
+   */
+  clipHisHead(on: boolean): void;
   /** The ceiling light: hidden for views from up against the ceiling. */
   showFitting(visible: boolean): void;
   /** The phone on the nightstand: 0 dark, 1 lit with a message. */
@@ -386,6 +393,8 @@ export interface BedroomSet {
     readonly clock: Vector3;
     readonly phone: Vector3;
     readonly window: Vector3;
+    /** His eye, lying with his head on the pillow: in the generated man's head once there is one. */
+    readonly eye: Vector3;
   };
   update(delta: number, elapsed: number): void;
 }
@@ -424,10 +433,6 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       roughness: 0.88,
       side: DoubleSide,
       map: resources.track(toTexture(duvetCover(texRng), new Vector2(2, 2))),
-      // A woven surface the light can catch: flat, beside the sculpted pair it
-      // read as plastic.
-      bumpMap: resources.track(toTexture(canvasCloth(texRng), new Vector2(7, 7))),
-      bumpScale: 0.8,
     })),
     rug: resources.track(new MeshStandardMaterial({
       map: resources.track(toTexture(canvasCloth(texRng), new Vector2(2, 2))),
@@ -443,7 +448,10 @@ export function buildBedroom(context: SceneContext): BedroomSet {
     nightdress: resources.track(new MeshStandardMaterial({ color: 0xb9a4b4, roughness: 0.8 })),
     crease: resources.track(new MeshStandardMaterial({ color: 0x7a5442, roughness: 0.8 })),
     plastic: resources.track(new MeshStandardMaterial({ color: 0x1c1b1f, roughness: 0.45 })),
-    glass: resources.track(new MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.08, transparent: true, opacity: 0.35 })),
+    // With no highlight at all: glossy, the light by his pillow reflected in
+    // it and sat in the middle of the morning window as a disc a blind critic
+    // took for the moon.
+    glass: resources.track(new MeshLambertMaterial({ color: 0x9fb4c8, transparent: true, opacity: 0.2 })),
     frame: resources.track(new MeshStandardMaterial({ color: 0x2b2622, roughness: 0.5 })),
   };
 
@@ -488,7 +496,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   add(mat.trim, placed(rounded(WIN.w + 0.12, 0.07, 0.14), WIN.x, wy0 - 0.025, zf));
   add(mat.trim, placed(rounded(0.07, WIN.h + 0.12, 0.14), wx0 - 0.025, WIN.y, zf));
   add(mat.trim, placed(rounded(0.07, WIN.h + 0.12, 0.14), wx1 + 0.025, WIN.y, zf));
-  add(mat.trim, placed(rounded(0.04, WIN.h, 0.06), WIN.x, WIN.y, zf));
+  // The middle bar dark, like the frame's edge from inside: painted white,
+  // the moon grazed its side and it glowed like a strip light in every view.
+  add(mat.frame, placed(rounded(0.04, WIN.h, 0.06), WIN.x, WIN.y, zf));
   add(mat.trim, placed(rounded(WIN.w + 0.3, 0.04, 0.2), WIN.x, wy0 - 0.07, -HD + 0.06));
   const glass = new Mesh(resources.track(new PlaneGeometry(WIN.w, WIN.h)), mat.glass);
   glass.position.set(WIN.x, WIN.y, zf);
@@ -501,6 +511,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   // the night sky left the moon and stars in a window meant to be dawn.
   const dawnMaterial = resources.track(new MeshBasicMaterial({
     map: resources.track(toTexture(dawnSky(texRng))),
+    // Below white, so the morning grade leaves a sky and rooftops in the
+    // window rather than a lightbox.
+    color: 0xc4a88e,
     transparent: true,
     opacity: 0,
   }));
@@ -524,7 +537,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   const bedLen = BED_HEAD - BED_FOOT;
   add(mat.wood, placed(rounded(BED_HALF * 2 + 0.08, 0.3, bedLen + 0.04, 0.02), 0, 0.17, bedMid));
   add(mat.wood, placed(rounded(BED_HALF * 2 + 0.12, 1.0, 0.07, 0.025), 0, 0.5, BED_HEAD + 0.02));
-  add(mat.wood, placed(rounded(BED_HALF * 2 + 0.12, 0.5, 0.06, 0.02), 0, 0.26, BED_FOOT - 0.02));
+  // Standing above the mattress, so the end of the bed shows from the pillow:
+  // below it, the duvet ran off into the room with no edge to the bed.
+  add(mat.wood, placed(rounded(BED_HALF * 2 + 0.12, 0.78, 0.06, 0.02), 0, 0.39, BED_FOOT - 0.02));
   for (const [x, z] of [[-BED_HALF, BED_FOOT], [BED_HALF, BED_FOOT], [-BED_HALF, BED_HEAD], [BED_HALF, BED_HEAD]] as const) {
     add(mat.wood, placed(new CylinderGeometry(0.035, 0.03, 0.12, 10), x, 0.06, z));
   }
@@ -637,15 +652,21 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   // His phone, on the duvet by his left hand where he fell asleep with it:
   // in sight from the pillow, which the morning needs.
   const phonePos = new Vector3(HIS_X - 0.36, duvetHeight(HIS_X - 0.36, TURN_DOWN - 0.5) + 0.012, TURN_DOWN - 0.5);
-  add(mat.plastic, placed(rounded(0.075, 0.009, 0.15, 0.008), phonePos.x, phonePos.y - 0.005, phonePos.z, 0.3));
+  // One group, so it can be laid on whatever duvet is there: the generated
+  // bed's surface is not the procedural one's.
+  const phone = new Group();
+  phone.position.copy(phonePos);
+  group.add(phone);
+  const phoneBody = new Mesh(resources.track(placed(rounded(0.075, 0.009, 0.15, 0.008), 0, -0.005, 0, 0.3)), mat.plastic);
+  phone.add(phoneBody);
   const phoneScreenMaterial = resources.track(new MeshBasicMaterial({ color: 0x000000 }));
   const phoneScreen = new Mesh(resources.track(new PlaneGeometry(0.064, 0.135)), phoneScreenMaterial);
   phoneScreen.rotation.set(-Math.PI / 2, 0, 0.3);
-  phoneScreen.position.set(phonePos.x, phonePos.y + 0.0051, phonePos.z);
-  group.add(phoneScreen);
+  phoneScreen.position.set(0, 0.0051, 0);
+  phone.add(phoneScreen);
   const phoneGlow = volumetricGlow(resources, { radius: 0.22, color: 0xbcd8ff, intensity: 0, softness: 2.4 });
-  phoneGlow.mesh.position.set(phonePos.x, phonePos.y + 0.06, phonePos.z);
-  group.add(phoneGlow.mesh);
+  phoneGlow.mesh.position.set(0, 0.06, 0);
+  phone.add(phoneGlow.mesh);
 
   // The dresser on the far wall, left of the window, with the clock and a photo.
   const drX = -1.12;
@@ -681,22 +702,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
     add(mat.paint, placed(new CylinderGeometry(0.008, 0.008, 0.16, 8), -HW + 0.645, 1.05, -0.6 + dz));
   }
 
-  // A chair on the right with yesterday's clothes over the back, and the door beyond it.
-  const chX = HW - 0.5;
-  const chZ = -0.2;
-  add(mat.wood, placed(rounded(0.42, 0.04, 0.42, 0.01), chX, 0.45, chZ));
-  add(mat.wood, placed(rounded(0.42, 0.5, 0.035, 0.01), chX, 0.72, chZ + 0.2));
-  for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]] as const) {
-    add(mat.wood, placed(new CylinderGeometry(0.016, 0.014, 0.44, 8), chX + lx, 0.22, chZ + lz));
-  }
-  const draped = new PlaneGeometry(0.46, 0.6, 10, 10);
-  const dp = draped.getAttribute('position') as BufferAttribute;
-  for (let i = 0; i < dp.count; i += 1) {
-    const y = dp.getY(i);
-    dp.setZ(i, Math.max(0, 0.3 - Math.abs(y)) * -0.35 + Math.sin(dp.getX(i) * 14) * 0.012);
-  }
-  draped.computeVertexNormals();
-  add(mat.cloth, placed(draped, chX, 0.82, chZ + 0.2));
+  // The door, on the right. (A chair stood before it with yesterday's clothes
+  // on its back; at this size and in this light every blind critic read it
+  // as a broken carton, so it went.)
   const doorZ = -1.25;
   add(mat.wood, placed(rounded(0.04, 2.02, 0.82, 0.008), HW - 0.022, 1.01, doorZ));
   for (const [y, h, zz, w] of [[2.07, 0.07, doorZ, 0.98], [1.03, 2.06, doorZ - 0.45, 0.07], [1.03, 2.06, doorZ + 0.45, 0.07]] as const) {
@@ -723,8 +731,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
     mesh.castShadow = material !== mat.floor && material !== mat.rug && material !== mat.ceiling;
     mesh.receiveShadow = true;
     group.add(mesh);
-    if (material === mat.duvet) {
-      // The duvet's hem: part of the procedural sleepers.
+    if (material === mat.duvet || material === mat.sheet || material === mat.pillow) {
+      // The duvet's hem, the mattress and the spare pillows: the generated
+      // bed brings its own.
       sleeperStatics.push(mesh);
     }
   }
@@ -743,11 +752,17 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   moon.shadow.camera.near = 1;
   moon.shadow.camera.far = 20;
   moon.shadow.bias = -0.0005;
+  // Without it the skirting's top showed shadow acne as a dashed line.
+  moon.shadow.normalBias = 0.02;
   moon.shadow.normalBias = 0.03;
   moon.shadow.radius = 2;
   group.add(moon, moon.target);
   // The city's glow and the hall light under the door: enough to see the room by.
   const night = new HemisphereLight(0x6a7aa4, 0x3a3028, 0.95);
+  const nightSky0 = new Color(0x6a7aa4);
+  const dawnSky0 = new Color(0xc8b8b0);
+  const nightGround0 = new Color(0x3a3028);
+  const dawnGround0 = new Color(0x6a5040);
   group.add(night);
   const glowIn = new PointLight(0x8094c8, 3.2, 7, 2);
   glowIn.position.set(WIN.x, 1.6, -HD + 0.4);
@@ -766,6 +781,9 @@ export function buildBedroom(context: SceneContext): BedroomSet {
   sun.target.position.set(0, 0.6, 0.9);
   group.add(sun, sun.target);
   const nightTint = new Color(0xffffff);
+  const moonNight = new Color(0xa8c2ff);
+  // Gold, but not so deep that the navy duvet under it turns beige.
+  const moonDawn = new Color(0xffd6b0);
   resources.onDispose(() => {
     moon.dispose();
     night.dispose();
@@ -783,9 +801,14 @@ export function buildBedroom(context: SceneContext): BedroomSet {
     uniforms: { uTime: { value: 0 }, uStrength: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
+      varying float vFacing;
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        // How squarely this bit of the tube faces the eye: 1 down its middle,
+        // 0 at its silhouette, so it fades out sideways like a filament.
+        vFacing = abs(dot(normalize(normalMatrix * normal), normalize(-view.xyz)));
+        gl_Position = projectionMatrix * view;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -793,17 +816,27 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       uniform float uTime;
       uniform float uStrength;
       varying vec2 vUv;
+      varying float vFacing;
       void main() {
-        // Light running along it, away from the body, like a pulse in a vein.
-        float pulse = pow(0.5 + 0.5 * sin(vUv.x * 40.0 - uTime * 3.0), 6.0);
-        float edge = 1.0 - abs(vUv.y - 0.5) * 2.0;
-        float a = (0.35 + 0.65 * pulse) * pow(edge, 0.6) * uStrength;
+        // Light running along it, away from the body, like a pulse in a vein,
+        // and a flicker so it is never a solid rod. Bright around the tube's
+        // own circumference (not toward the eye) it read to a blind critic as
+        // a glass rod with a specular cap.
+        // Gentle: a sharp pulse beaded it into a string of lumps.
+        float pulse = pow(0.5 + 0.5 * sin(vUv.x * 18.0 - uTime * 3.0), 3.0);
+        float flicker = 0.88 + 0.12 * sin(vUv.x * 113.0 + uTime * 9.0) * sin(vUv.x * 37.0 - uTime * 5.0);
+        float core = pow(vFacing, 3.0);
+        float ends = smoothstep(0.0, 0.01, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
+        float a = (0.6 + 0.4 * pulse) * core * flicker * ends * uStrength;
         gl_FragColor = vec4(vec3(0.82, 0.88, 1.0) * (1.0 + pulse), a);
       }
     `,
   }));
   let cord: Mesh | undefined;
   const chest = new Vector3(HIS_X, duvetHeight(HIS_X, TURN_DOWN - 0.12) + 0.02, TURN_DOWN - 0.12);
+  const eye = PILLOW_EYE.clone();
+  const headCut = [new Plane(new Vector3(0, 0, -1), 0), new Plane(new Vector3(1, 0, 0), 0)];
+  const generatedMaterials: Material[] = [];
   // Where it leaves him: a small light on his chest.
   const cordRoot = volumetricGlow(resources, { radius: 0.12, color: 0xd8e4ff, intensity: 0, softness: 2.2 });
   cordRoot.mesh.position.copy(chest);
@@ -835,29 +868,87 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       for (const mesh of sleeperStatics) {
         mesh.visible = false;
       }
+      if (hisPillow) {
+        hisPillow.visible = false;
+      }
+      // The mesh is the whole bed: mattress, pillows, the two of them lying
+      // flat, and one duvet over all of it to the edges. It replaces the
+      // procedural mattress, pillows and duvet; the frame and headboard stay.
+      // Its own meshes are baked into its root's space first, so the bed can
+      // be reshaped in one coordinate system.
+      model.updateMatrixWorld(true);
+      const toRoot = model.matrixWorld.clone().invert();
+      const parts: Mesh[] = [];
+      model.traverse((object) => {
+        if (object instanceof Mesh) {
+          parts.push(object as Mesh);
+        }
+      });
+      for (const part of parts) {
+        for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
+          generatedMaterials.push(material);
+        }
+        part.geometry.applyMatrix4(new Matrix4().multiplyMatrices(toRoot, part.matrixWorld));
+        model.add(part);
+        part.position.set(0, 0, 0);
+        part.quaternion.identity();
+        part.scale.set(1, 1, 1);
+        // Like the procedural duvet, it takes no shadow: the window wall's
+        // shadow lay over all but a patch of it, and the duvet read as a
+        // black hole in the bed.
+        part.castShadow = false;
+        part.receiveShadow = false;
+      }
+      const bounds = new Box3();
+      for (const part of parts) {
+        part.geometry.computeBoundingBox();
+        if (part.geometry.boundingBox) {
+          bounds.union(part.geometry.boundingBox);
+        }
+      }
+      const size = bounds.getSize(new Vector3());
+      const centre = bounds.getCenter(new Vector3());
+      // Life size along the bed, so the two of them are people, not giants.
+      const bedLength = BED_HEAD - BED_FOOT;
+      const lifeSize = (bedLength + 0.06) / size.z;
+      // Across, the owner's bed is far wider than the mesh's. The middle,
+      // where the two of them lie, keeps life size; only the duvet's outer
+      // margins stretch to reach the edges. Stretched evenly, the people
+      // came out half as wide again as they are tall.
+      const half = size.x / 2;
+      const inner = half * 0.69;
+      const reachHalf = BED_HALF + 0.05;
+      const outerScale = (reachHalf - inner * lifeSize) / (half - inner);
+      for (const part of parts) {
+        const position = part.geometry.getAttribute('position');
+        const normal = part.geometry.getAttribute('normal') as BufferAttribute | undefined;
+        for (let i = 0; i < position.count; i += 1) {
+          const u = position.getX(i) - centre.x;
+          const across = Math.abs(u) <= inner ? lifeSize : outerScale;
+          const x = Math.abs(u) <= inner ? u * lifeSize : Math.sign(u) * (inner * lifeSize + (Math.abs(u) - inner) * outerScale);
+          position.setXYZ(i, x, (position.getY(i) - bounds.min.y) * lifeSize, (position.getZ(i) - centre.z) * lifeSize);
+          if (normal) {
+            // Normals take the inverse of the stretch.
+            const nx = normal.getX(i) / across;
+            const ny = normal.getY(i) / lifeSize;
+            const nz = normal.getZ(i) / lifeSize;
+            const length = Math.hypot(nx, ny, nz) || 1;
+            normal.setXYZ(i, nx / length, ny / length, nz / length);
+          }
+        }
+        position.needsUpdate = true;
+        if (normal) {
+          normal.needsUpdate = true;
+        }
+        part.geometry.computeBoundingBox();
+        part.geometry.computeBoundingSphere();
+      }
       // The mesh lies heads toward -z with him on the left (-x). Mirrored
       // along the bed, the heads come to the headboard and he stays on his
       // own side, under the cord's anchor and the eye the protocol used.
-      model.scale.z *= -1;
-      // Life size, in the middle of the bed: the mesh is the two of them under
-      // a duvet about as wide as a double, and the rest of the bed is covered
-      // by a flat spread of the same cloth that runs in under its edges.
-      const bedLength = BED_HEAD - BED_FOOT;
-      // A little down the bed, so their heads are on the pillows, not against
-      // the headboard; and it casts no shadow: its heads threw hard cutouts
-      // onto the wall behind.
-      fitModel(model, new Vector3(1.6, 0.9, bedLength - 0.12), new Vector3(0, MATTRESS - 0.04, BED_FOOT + (bedLength - 0.12) / 2 - 0.14));
-      model.traverse((object) => {
-        object.castShadow = false;
-      });
-      // The rest of the blanket, out to the edges of the bed and down over
-      // them, with its turned-down edge across the top under the pillows.
-      // No shadows on it, like the duvet it stands in for: receiving them, it
-      // went navy beside their pale blanket and read as a different cloth.
-      const spread = new Mesh(resources.track(duvetGeometry(false)), mat.duvet);
-      group.add(spread);
-      const spreadHem = new Mesh(resources.track(hemGeometry(false)), mat.duvet);
-      group.add(spreadHem);
+      model.position.set(0, 0.32, (BED_HEAD + BED_FOOT) / 2 - 0.01);
+      model.quaternion.identity();
+      model.scale.set(1, 1, -1);
       group.add(model);
       model.updateMatrixWorld(true);
       // His chest on the mesh: a quarter of the way across from his edge, a
@@ -885,10 +976,33 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       }
       chest.copy(best ?? new Vector3(box.min.x + width * 0.25, box.max.y - 0.2, box.max.z - depth * 0.24));
       chest.y += 0.01;
+      // The phone, on the duvet by his hand as before, on this duvet's surface.
+      caster.set(new Vector3(phonePos.x, box.max.y + 1, phonePos.z), down);
+      const under = caster.intersectObject(model, true)[0];
+      if (under) {
+        phonePos.y = under.point.y + 0.012;
+        phone.position.copy(phonePos);
+      }
+      // His eye: above and beyond his chest toward the pillow, where his head
+      // lies. The head itself is cut away (`clipHisHead`) for the views from
+      // inside him, so the eye sits where a sleeper's eyes would be, looking
+      // down the length of his own body.
+      eye.set(chest.x, chest.y + 0.17, chest.z + 0.4);
+      headCut[0]?.set(new Vector3(0, 0, -1), eye.z - 0.14);
+      headCut[1]?.set(new Vector3(1, 0, 0), -(chest.x + 0.45));
       cordRoot.mesh.position.copy(chest);
       if (cord) {
         // Rebuilt from the new root on the next setCord.
         cordEnd.set(Number.NaN, 0, 0);
+      }
+    },
+    clipHisHead(on) {
+      // Clipped only where both planes agree: toward the pillow from just in
+      // front of his eye, and on his half of the bed.
+      context.renderer.localClippingEnabled = true;
+      for (const material of generatedMaterials) {
+        material.clippingPlanes = on ? headCut : null;
+        material.clipIntersection = true;
       }
     },
     breathe(amount) {
@@ -902,9 +1016,18 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       clockTexture.needsUpdate = true;
     },
     setDawn(amount) {
-      sun.intensity = amount * 5.5;
-      moon.intensity = 6.5 * (1 - amount * 0.85);
-      night.intensity = 0.95 + amount * 0.35;
+      // The low sun comes through the same window the moon did, so the
+      // light that throws the window's shape across the room is turned gold
+      // rather than put out: with the moon dimmed and an unshadowed sun in
+      // its place, the morning was even and flat, like a lamp switched on.
+      sun.intensity = amount * 2.2;
+      moon.intensity = 6.5 * (1 - amount * 0.4);
+      moon.color.copy(moonNight).lerp(moonDawn, amount);
+      // Dawn fills the room, not only the glass: with the fill held at night
+      // levels the room stayed blue while the window went gold.
+      night.intensity = 0.95 + amount * 0.55;
+      night.color.copy(nightSky0).lerp(dawnSky0, amount);
+      night.groundColor.copy(nightGround0).lerp(dawnGround0, amount);
       streetLamp.intensity = 5 * (1 - amount);
       skyMaterial.color.copy(nightTint);
       dawnMaterial.opacity = Math.min(1, amount * 1.4);
@@ -912,7 +1035,7 @@ export function buildBedroom(context: SceneContext): BedroomSet {
     },
     setPhone(amount) {
       // Dark, it is still a phone: a faint lock screen, not a black slab.
-      phoneScreenMaterial.color.setRGB(0.04 + 0.51 * amount, 0.06 + 0.64 * amount, 0.11 + 0.84 * amount);
+      phoneScreenMaterial.color.setRGB(0.1 + 0.45 * amount, 0.12 + 0.58 * amount, 0.18 + 0.77 * amount);
       setU(phoneGlow.material, 'uIntensity', amount * 0.9);
     },
     setCord(toward, strength) {
@@ -931,7 +1054,11 @@ export function buildBedroom(context: SceneContext): BedroomSet {
         // light falling on the wall rather than a thread out of his chest.
         const rise = chest.clone().add(new Vector3(0, 0.22, 0));
         const bend = rise.clone().lerp(toward, 0.4).add(new Vector3(0, 0.12, 0));
-        const curve = new CatmullRomCurve3([chest.clone(), chest.clone().add(new Vector3(0, 0.1, 0)), rise, bend, toward.clone()]);
+        // A slight sway across its length, so it hangs like a thread rather
+        // than running ruler-straight.
+        const across = new Vector3().subVectors(toward, rise).cross(new Vector3(0, 1, 0)).normalize();
+        const sway = (at: number, amount: number): Vector3 => rise.clone().lerp(toward, at).add(new Vector3(0, 0.12 * (1 - at), 0)).addScaledVector(across, amount);
+        const curve = new CatmullRomCurve3([chest.clone(), chest.clone().add(new Vector3(0, 0.1, 0)), rise, sway(0.25, 0.03), bend, sway(0.65, -0.035), toward.clone()]);
         const geometry = new TubeGeometry(curve, 96, 0.016, 10, false);
         // Thin out of his chest, thicker toward where he now is: one gauge all
         // along, read from above, gave no sense of which end was coming nearer.
@@ -959,7 +1086,7 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       setU(cordMaterial, 'uStrength', strength);
       // Small: brighter, it was a white hotspot over his chest that hid the
       // thread it was meant to start.
-      setU(cordRoot.material, 'uIntensity', strength * 0.25);
+      setU(cordRoot.material, 'uIntensity', strength * 0.08);
     },
     anchors: {
       chest,
@@ -968,6 +1095,7 @@ export function buildBedroom(context: SceneContext): BedroomSet {
       clock: clockPos,
       phone: phonePos,
       window: new Vector3(WIN.x, WIN.y, -HD),
+      eye,
     },
     update(_delta, elapsed) {
       setU(cordMaterial, 'uTime', elapsed);

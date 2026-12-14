@@ -49,6 +49,8 @@ export class CameraRig {
    * should use it — a rolled horizon under player control reads as a bug.
    */
   private roll = 0;
+  /** Vertical field of view at rest, in degrees. Reset to 60 by every scene change. */
+  private baseFov = 60;
 
   private readonly detach: (() => void)[] = [];
   private pointerDown = false;
@@ -88,6 +90,14 @@ export class CameraRig {
   /** Roll the horizon. Used as the body goes down, never during normal play. */
   setRoll(radians: number): void {
     this.roll = radians;
+  }
+
+  /**
+   * Widen or narrow the lens, in degrees. For a scene whose subject will not
+   * fit a portrait screen at 60 without turning it on its side.
+   */
+  setFov(degrees: number): void {
+    this.baseFov = degrees;
   }
 
   setSensitivity(value: number): void {
@@ -143,7 +153,7 @@ export class CameraRig {
     this.camera.position.y += breathe + this.pulse * 0.02;
     // The pulse also nudges focal length, which reads as the chest tightening
     // without moving the body.
-    this.camera.fov = 60 - this.pulse * 2.5;
+    this.camera.fov = this.baseFov - this.pulse * 2.5;
     this.camera.updateProjectionMatrix();
   }
 

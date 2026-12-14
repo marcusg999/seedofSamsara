@@ -474,7 +474,10 @@ the content note promises no threatening presence.
 The sleeping couple, his brother on the sofa, the haulers at Giza and the four
 on the shore of the other world are sculpted meshes generated from reference
 images (`src/assets/models/`). They show no real person, and the darker skin of
-the man, his brother and the Egyptian crew is the owner's direction. The other
+the man, his brother and the Egyptian crew is the owner's direction. The couple's
+mesh is the whole bed, mattress, pillows and one duvet over all of it, since
+the owner asked that the blanket cover the whole bed; only its outer margins
+are widened to the size of the set's bed, so the two of them stay life size. The other
 world itself (`other-world.jpg`: two suns, a ringed planet, a sea and a strand)
 is a generated illustration standing for Locale III (`L-OBE-08`); nothing in it
 is drawn from a description in the sources.

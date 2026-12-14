@@ -39,7 +39,7 @@ function appearanceFor(karma: number): { color: number; intensity: number } {
 export interface SpiritBody {
   readonly group: Group;
   /** Call once per frame, after the rig has moved. */
-  update(elapsed: number, camera: Camera, soul: SoulState): void;
+  update(elapsed: number, camera: Camera, soul: SoulState, anchor?: Vector3): void;
   /** What the body currently looks like, for the test API and the gate. */
   readonly appearance: { color: number; intensity: number };
 }
@@ -74,14 +74,19 @@ export function createSpiritBody(tracker: ResourceTracker): SpiritBody {
     get appearance() {
       return current;
     },
-    update(elapsed, camera, soul) {
+    update(elapsed, camera, soul, anchor) {
       current = appearanceFor(soul.karma);
 
-      // Sit below and slightly ahead of the eye, so a downward look finds it.
-      forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      offset.copy(camera.position).addScaledVector(forward, 0.55);
-      offset.y -= 0.62;
-      group.position.copy(offset);
+      // Sit below and slightly ahead of the eye, so a downward look finds it,
+      // unless the scene has somewhere better for it.
+      if (anchor) {
+        group.position.copy(anchor);
+      } else {
+        forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        offset.copy(camera.position).addScaledVector(forward, 0.55);
+        offset.y -= 0.62;
+        group.position.copy(offset);
+      }
 
       core.update(elapsed, camera);
       halo.update(elapsed, camera);

@@ -378,6 +378,8 @@ export class Game {
     // Nothing is offered while a scene is coming down.
     exitOffers.closeScene();
     this.instance?.dispose?.();
+    // A lens one scene widened is not the next scene's.
+    this.rig.setFov(60);
     // Every scene leaves the audio bed and the caption line clean, so a voice
     // from the last scene can never bleed into the next one.
     this.audioEngine.resetVoices();
@@ -411,7 +413,7 @@ export class Game {
       this.rig.update(delta);
       if (this.definition?.discarnate === true) {
         // After the rig has moved, so the body is where the player is.
-        this.spiritBody.update(elapsed, this.bundle.camera, this.soul);
+        this.spiritBody.update(elapsed, this.bundle.camera, this.soul, this.instance.spiritAnchor?.());
       }
       this.audioEngine.update();
       this.captionLayer.update();
