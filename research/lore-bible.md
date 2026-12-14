@@ -48,6 +48,14 @@ fiction.
 | `EGYPT-BD` | *Egyptian Book of the Dead* (Book of Going Forth by Day), esp. Spell 30B and Spell 125 (the weighing of the heart). | T |
 | `FRANCHEZZO-1896` | Franchezzo [A. Farnese, transcr.]. *A Wanderer in the Spirit Lands*. 1896. Local copy: `research/sources/franchezzo-wanderer-in-the-spirit-lands-1896.txt` (public domain; Internet Archive item `wandererinspirit1896fran`). | C |
 
+| `MONROE-1971` | Monroe, Robert A. *Journeys Out of the Body*. Doubleday, 1971. Secondary summary: Psi Encyclopedia (Society for Psychical Research), "Robert Monroe", https://psi-encyclopedia.spr.ac.uk/articles/robert-monroe/ | C |
+| `MULDOON-1929` | Muldoon, Sylvan, and Hereward Carrington. *The Projection of the Astral Body*. Rider, 1929. (The "silver cord"; summarised in Wikipedia, "Astral projection".) | C |
+| `OBE-LECTURES-2026` | Public talks by a contemporary out-of-body teacher, 2026: podcast episode descriptions on the Aubrey Marcus Podcast (#532) and IANDS *Afterlife Revealed* (#54). Descriptions only; no transcript was available. Not named in the game, at the owner's direction. | C |
+| `CHEYNE-1999` | Cheyne, J. Allan, et al. "Hypnagogic and Hypnopompic Hallucinations during Sleep Paralysis." *Consciousness and Cognition* 8(3), 1999, 319–337. | E |
+| `SLEEP-CYCLE` | Carskadon, Mary A., and William C. Dement. "Normal Human Sleep: An Overview." In *Principles and Practice of Sleep Medicine* (Kryger, Roth, Dement, eds.). NREM–REM cycles of roughly 90 minutes. | E |
+| `DOREAL` | Doreal, M. *The Emerald Tablets of Thoth the Atlantean*. Brotherhood of the White Temple, 1930s. Pseudohistorical: presented as a translation of ancient tablets; no tablets or transmission chain exist (Wikipedia, "Emerald Tablets of Thoth the Atlantean"). Tablet II: "The Halls of Amenti". | C |
+| `LEADBEATER-1899` | Leadbeater, C. W. *Clairvoyance*. Theosophical Publishing Society, 1899. Names the Akashic records (Wikipedia, "Akashic records"). | C |
+
 Franchezzo citations below give chapter and the page number printed in the 1896
 edition, both readable in the local text's table of contents.
 
@@ -427,6 +435,49 @@ deaths are in the game at all — they are where the material is, not an appetit
 for them.
 
 The injustice in these two vignettes is the subject. The violence is not.
+
+## 14. Leaving the body on purpose — the special vignette
+
+At the owner's direction: a man who leaves his body deliberately, by a protocol
+taught in the out-of-body literature, travels, and comes back. Not a death. The
+two bodies of work it is built on are cited here and never named in the game:
+player-facing text describes the practice, not its teachers.
+
+| Claim | Statement | Source | Tier | Used in |
+| --- | --- | --- | --- | --- |
+| `L-OBE-01` | Deliberate, repeatable out-of-body experience is reported as a learnable practice; the term "out-of-body experience" was popularised by a 1971 first-person account of hundreds of such episodes. | `MONROE-1971` | C | `obe.protocol` |
+| `L-OBE-02` | Sleep runs in NREM–REM cycles of about ninety minutes. Practitioners begin with at least one full cycle of undisturbed sleep before attempting an exit. | `SLEEP-CYCLE` (E); practice from `MONROE-1971`, `OBE-LECTURES-2026` (C) | E/C | `obe.protocol` (the clock runs 23:04 to 00:42) |
+| `L-OBE-03` | At sleep onset and during sleep paralysis, people report hypnagogic imagery: lights, patterns, scenes, presences. | `CHEYNE-1999` | E | `obe.protocol` (the pictures; no threatening presence is shown) |
+| `L-OBE-04` | The reported onset of an exit: paralysis, then strong vibration through the body, sometimes with a roaring sound. In the 1971 account the first episode was "an invisible beam of warm light, which paralyzed him and made his body vibrate violently" (Psi Encyclopedia). Sleep paralysis is described as a gateway to the experience in the 2026 talks. | `MONROE-1971`, `OBE-LECTURES-2026` | C | `obe.protocol` |
+| `L-OBE-05` | Exit by "rolling out": turning the non-physical body over as one would turn in bed, leaving the physical body still. The first account describes floating against the bedroom ceiling and seeing his own body asleep below. | `MONROE-1971` | C | `obe.protocol`, `obe.outside` |
+| `L-OBE-06` | A "silver cord" is reported joining the projected body to the physical one; the traveller is drawn back along it. | `MULDOON-1929` | C | `obe.outside`, every destination's pull, `obe.return` |
+| `L-OBE-07` | Visits to living people at a distance, with details checked afterwards: the 1971 account reports verifying events he had seen while out of the body. | `MONROE-1971` (via Psi Encyclopedia) | C | `obe.someone-you-love`, `obe.return` (the 2:14 on the cable box) |
+| `L-OBE-08` | Thought as travel, and three kinds of destination: Locale I, the physical world here and now (31% of the account's episodes); Locale II, a non-physical realm shaped by thought and feeling (59.5%); Locale III, an apparently parallel physical world (8.9%). | `MONROE-1971` (via Psi Encyclopedia) | C | `obe.outside`, `obe.another-world`, `obe.another-time` |
+| `L-OBE-09` | "The construct": reality on earth described as an enclosing structure, with "12 heavens" and a "13th container", which the out-of-body traveller can see and leave. The light that calls souls back into new lives is this game's staging of that framing, not a quotation. | `OBE-LECTURES-2026` | C | `obe.the-construct` |
+| `L-OBE-10` | The Halls of Amenti: in a 1930s text presented as ancient, a hall beneath the Great Pyramid where records are kept and souls are judged (Tablet II). | `DOREAL` | C | `obe.halls-of-amenti` |
+| `L-OBE-11` | The Akashic records: in Theosophy, a non-physical record of every event, thought and life, named in 1899. The owner equates the Halls of Amenti with the Akashic records; that equation is a modern popular association, not a claim of either source. | `LEADBEATER-1899` | C | `obe.halls-of-amenti` |
+
+Scientific view, for the record: no evidence shows a consciousness that leaves
+the body (Wikipedia, "Astral projection", which calls the claim pseudoscience).
+Sleep paralysis and hypnagogia (`L-OBE-03`) account for the onset sensations. The
+vignette does not argue either way. Its captions report what he experiences,
+which is the tier-C licence (§ 0): nothing in it is stated as fact about the world.
+
+The four records in the Halls are generated illustrations
+(`src/assets/records/`), painterly and with no real person in them: the brothers'
+kite, first light, a city going under the sea, and a procession of past lives.
+The four pictures behind his eyelids (`hypnagogia.jpg`: a stair going down, a
+night sea, a tree on a hill, a wet street) are generated illustrations too,
+chosen to be ordinary hypnagogic images and to hold no figure or face, since
+the content note promises no threatening presence.
+
+The sleeping couple, his brother on the sofa, the haulers at Giza and the four
+on the shore of the other world are sculpted meshes generated from reference
+images (`src/assets/models/`). They show no real person, and the darker skin of
+the man, his brother and the Egyptian crew is the owner's direction. The other
+world itself (`other-world.jpg`: two suns, a ringed planet, a sea and a strand)
+is a generated illustration standing for Locale III (`L-OBE-08`); nothing in it
+is drawn from a description in the sources.
 
 ---
 
