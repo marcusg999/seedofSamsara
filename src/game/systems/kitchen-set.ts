@@ -51,7 +51,10 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   PMREMGenerator,
+  Points,
   PointLight,
+  BufferAttribute,
+  BufferGeometry as Geometry,
   ShaderMaterial,
   SphereGeometry,
   SpotLight,
@@ -76,7 +79,13 @@ import { setU } from './glsl';
 import drawingUrl from '../../assets/daughter-drawing.jpg';
 
 type Glow = ReturnType<typeof volumetricGlow>;
-type Motes = ReturnType<typeof moteField>;
+/** The kettle's steam: a plume rising off the spout, as strong as it is told. */
+export interface Steam {
+  readonly points: Points;
+  /** 0 is a cold kettle; 1 is a kettle at a rolling boil. */
+  setStrength(value: number): void;
+  drift(delta: number, elapsed: number): void;
+}
 
 /** The handles the vignette's story logic reaches back into. */
 export interface KitchenSet {
@@ -89,7 +98,7 @@ export interface KitchenSet {
   readonly ledMaterial: MeshBasicMaterial;
   /** The one light reused to show what he has fixed his attention on. */
   readonly regardGlow: Glow;
-  readonly steam: Motes;
+  readonly steam: Steam;
   /** Where each thing he can attend to sits, in room space. */
   readonly anchors: {
     readonly cups: Vector3;
@@ -97,6 +106,8 @@ export interface KitchenSet {
     readonly chair: Vector3;
     readonly drawing: Vector3;
     readonly window: Vector3;
+    /** The kettle on the hob, where the floor view comes to rest. */
+    readonly kettle: Vector3;
   };
   /** Advance the set's own motion. Call once per frame. */
   update(delta: number, elapsed: number): void;
@@ -196,6 +207,63 @@ function clockFace(): HTMLCanvasElement {
 
 // --- geometry helpers --------------------------------------------------------
 
+function steamPlume(resources: SceneContext['resources'], rng: Rng): Steam {
+  const count = 240;
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    seeds[i] = rng.next();
+  }
+  const geometry = resources.track(new Geometry());
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('aSeed', new BufferAttribute(seeds, 1));
+  const material = resources.track(new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uStrength: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      attribute float aSeed;
+      varying float vAlpha;
+      uniform float uStrength;
+      void main() {
+        // Each puff loops on its own phase: born at the spout, gone by 0.7m.
+        float age = fract(uTime * (0.32 + aSeed * 0.2) + aSeed * 7.31);
+        vec3 p = vec3(
+          age * 0.1 + sin(age * 5.0 + aSeed * 40.0) * 0.05 * age,
+          age * 0.7,
+          cos(age * 4.0 + aSeed * 23.0) * 0.05 * age
+        );
+        vec4 view = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = (0.03 + age * 0.22) * 300.0 / max(0.05, -view.z);
+        vAlpha = uStrength * smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.4) * 0.55;
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      varying float vAlpha;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        float a = pow(max(0.0, 1.0 - r), 2.0) * vAlpha;
+        gl_FragColor = vec4(vec3(0.92, 0.9, 0.86), a);
+      }
+    `,
+  }));
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 3;
+  return {
+    points,
+    setStrength(value) {
+      setU(material, 'uStrength', value);
+    },
+    drift(_delta, elapsed) {
+      setU(material, 'uTime', elapsed);
+    },
+  };
+}
+
 function rounded(w: number, h: number, d: number, radius = 0.012): BufferGeometry {
   return new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, w / 2, h / 2, d / 2));
 }
@@ -219,11 +287,11 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
   // `isSoftwareGl`). Every material below compiles on every renderer.
   const mat = {
     wall: resources.track(new MeshStandardMaterial({
-      map: resources.track(toTexture(plaster(texRng, '#6d5f58'), new Vector2(3, 2))),
+      map: resources.track(toTexture(plaster(texRng, '#8c7c70'), new Vector2(3, 2))),
       roughness: 0.95,
     })),
     wainscot: resources.track(new MeshStandardMaterial({
-      map: resources.track(toTexture(plaster(texRng, '#4f5d55'), new Vector2(3, 1))),
+      map: resources.track(toTexture(plaster(texRng, '#5f6f66'), new Vector2(3, 1))),
       roughness: 0.85,
     })),
     trim: resources.track(new MeshStandardMaterial({ color: 0xd6cbb6, roughness: 0.6 })),
@@ -246,6 +314,9 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
       roughness: 0.3,
     })),
     chrome: resources.track(new MeshStandardMaterial({ color: 0xcfd4d8, roughness: 0.22, metalness: 0.92 })),
+    enamel: resources.track(new MeshStandardMaterial({ color: 0xe4ddcc, roughness: 0.32 })),
+    enamelRed: resources.track(new MeshStandardMaterial({ color: 0x5a1c18, roughness: 0.3, metalness: 0.1 })),
+    glassDark: resources.track(new MeshStandardMaterial({ color: 0x15161a, roughness: 0.12, metalness: 0.2 })),
     brass: resources.track(new MeshStandardMaterial({ color: 0xb8924a, roughness: 0.35, metalness: 0.85 })),
     ceramic: resources.track(new MeshStandardMaterial({
       color: 0xe6dccb,
@@ -256,6 +327,9 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
       emissiveIntensity: 0.6,
     })),
     plastic: resources.track(new MeshStandardMaterial({ color: 0x24201f, roughness: 0.5, metalness: 0.05 })),
+    // Her cup and saucer: a pale blue glaze, lit a touch from within like the
+    // other ceramic so it holds against the table.
+    hers: resources.track(new MeshStandardMaterial({ color: 0x8fb4cc, roughness: 0.28, emissive: 0x1c2a36, emissiveIntensity: 0.6 })),
     rug: resources.track(new MeshStandardMaterial({
       map: resources.track(toTexture(rug(texRng))),
       roughness: 0.98,
@@ -363,13 +437,116 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
   add(mat.plastic, placed(rounded(cw - 0.04, 0.08, 0.5, 0.005), 0, 0.04, cz + 0.02));
   add(mat.worktop, placed(rounded(cw + 0.06, 0.04, 0.64, 0.012), 0, WORKTOP - 0.02, cz + 0.02));
   const doors = 8;
+  const OVEN_DOOR = 6;
   for (let i = 0; i < doors; i += 1) {
     const dx = -cw / 2 + cw / doors * (i + 0.5);
+    if (i === OVEN_DOOR) {
+      continue;
+    }
     add(mat.cabinet, placed(rounded(cw / doors - 0.04, 0.68, 0.025, 0.008), dx, 0.47, cz + 0.3));
     add(mat.brass, placed(new CylinderGeometry(0.008, 0.008, 0.09, 8), dx + (i % 2 === 0 ? 0.2 : -0.2), 0.68, cz + 0.33));
   }
   for (const [x0, x1] of [[-cw / 2, wx0 - 0.12], [wx1 + 0.12, cw / 2]] as const) {
     add(mat.tile, placed(new PlaneGeometry(x1 - x0, 0.58), (x0 + x1) / 2, WORKTOP + 0.29, -HD + 0.004));
+  }
+
+  // --- the rest of a kitchen ---------------------------------------------
+  // A blind critic found the room sparse — no stove, no fridge, no sink — and
+  // the side walls bare to the dark. These are the things that make it a room
+  // somebody has cooked in for thirty years.
+  {
+    // The sink, under the window, where sinks are.
+    add(mat.chrome, placed(rounded(0.76, 0.014, 0.5, 0.004), 0, WORKTOP + 0.003, cz + 0.02));
+    add(mat.glassDark, placed(new PlaneGeometry(0.62, 0.36), 0, WORKTOP + 0.0105, cz + 0.05, 0, -Math.PI / 2));
+    add(mat.chrome, placed(new CylinderGeometry(0.014, 0.017, 0.24, 12), 0, WORKTOP + 0.12, cz - 0.19));
+    add(mat.chrome, placed(new CylinderGeometry(0.011, 0.011, 0.17, 10), 0, WORKTOP + 0.235, cz - 0.115, 0, Math.PI / 2));
+    for (const tx of [-0.09, 0.09]) {
+      add(mat.chrome, placed(new CylinderGeometry(0.02, 0.022, 0.05, 10), tx, WORKTOP + 0.035, cz - 0.19));
+    }
+
+    // The cooker, in the run: oven door with its window and handle, a hob
+    // with four rings, a strip of knobs.
+    const ox = -cw / 2 + cw / doors * (OVEN_DOOR + 0.5);
+    add(mat.enamel, placed(rounded(cw / doors - 0.03, 0.74, 0.035, 0.01), ox, 0.47, cz + 0.3));
+    add(mat.glassDark, placed(rounded(0.38, 0.26, 0.012, 0.02), ox, 0.43, cz + 0.322));
+    add(mat.chrome, placed(new CylinderGeometry(0.011, 0.011, 0.42, 10), ox, 0.7, cz + 0.35, 0, 0, Math.PI / 2));
+    for (let k = 0; k < 4; k += 1) {
+      add(mat.plastic, placed(new CylinderGeometry(0.018, 0.018, 0.02, 12), ox - 0.18 + k * 0.12, 0.8, cz + 0.33, 0, Math.PI / 2));
+    }
+    add(mat.enamel, placed(rounded(0.58, 0.012, 0.54, 0.004), ox, WORKTOP + 0.004, cz + 0.02));
+    for (const [hx, hz, r] of [[-0.13, -0.12, 0.075], [0.13, -0.12, 0.06], [-0.13, 0.13, 0.06], [0.13, 0.13, 0.075]] as const) {
+      add(mat.plastic, placed(new TorusGeometry(r, 0.012, 6, 24), ox + hx, WORKTOP + 0.013, cz + 0.02 + hz, 0, Math.PI / 2));
+    }
+
+    // The fridge, against the left wall at the end of the run.
+    const fx = -HW + 0.34;
+    const fz = -HD + 1.22;
+    add(mat.enamel, placed(rounded(0.64, 1.74, 0.64, 0.05), fx, 0.87, fz));
+    add(mat.glassDark, placed(rounded(0.006, 0.012, 0.6, 0.002), fx + 0.322, 1.24, fz));
+    add(mat.chrome, placed(new CylinderGeometry(0.012, 0.012, 0.42, 10), fx + 0.345, 1.5, fz + 0.24));
+    add(mat.chrome, placed(new CylinderGeometry(0.012, 0.012, 0.32, 10), fx + 0.345, 0.98, fz + 0.24));
+
+    // Wall cupboards to the left of the window; to the right, an open
+    // shelf of plates under the clock.
+    const ux0 = -cw / 2;
+    const ux1 = wx0 - 0.15;
+    add(mat.cabinet, placed(rounded(ux1 - ux0, 0.62, 0.34, 0.01), (ux0 + ux1) / 2, 1.9, -HD + 0.17));
+    const upper = 3;
+    for (let k = 0; k < upper; k += 1) {
+      const dx = ux0 + ((ux1 - ux0) / upper) * (k + 0.5);
+      add(mat.cabinet, placed(rounded((ux1 - ux0) / upper - 0.03, 0.56, 0.022, 0.008), dx, 1.9, -HD + 0.345));
+      add(mat.brass, placed(new CylinderGeometry(0.008, 0.008, 0.06, 8), dx + 0.16, 1.68, -HD + 0.365));
+    }
+    const sx0 = wx1 + 0.2;
+    const sx1 = cw / 2;
+    add(mat.trim, placed(rounded(sx1 - sx0, 0.03, 0.22, 0.006), (sx0 + sx1) / 2, 1.68, -HD + 0.11));
+    for (let k = 0; k < 5; k += 1) {
+      add(mat.ceramic, placed(new CylinderGeometry(0.11, 0.11, 0.014, 24), sx0 + 0.22 + k * 0.05, 1.805, -HD + 0.07, 0, 1.35));
+    }
+    for (const [jx, jh] of [[sx1 - 0.5, 0.16], [sx1 - 0.36, 0.12], [sx1 - 0.24, 0.18]] as const) {
+      add(mat.glassDark, placed(new CylinderGeometry(0.045, 0.045, jh, 14), jx, 1.695 + jh / 2, -HD + 0.11));
+    }
+
+    // The door to the hall, on the right wall, where the opening view can
+    // see it.
+    const dz = -1.45;
+    add(mat.darkWood, placed(rounded(0.04, 2.02, 0.84, 0.008), HW - 0.022, 1.01, dz));
+    for (const [y, h, zz, w] of [[2.07, 0.07, dz, 1.0], [1.03, 2.06, dz - 0.46, 0.07], [1.03, 2.06, dz + 0.46, 0.07]] as const) {
+      add(mat.trim, placed(rounded(0.05, h, w, 0.008), HW - 0.025, y, zz));
+    }
+    add(mat.brass, placed(new SphereGeometry(0.03, 12, 8), HW - 0.07, 1.0, dz + 0.32));
+  }
+
+  // A calendar on the left wall, still on last month.
+  {
+    const { ctx, el } = canvas2d(96, 128);
+    ctx.fillStyle = '#efe8da';
+    ctx.fillRect(0, 0, 96, 128);
+    ctx.fillStyle = '#a0463a';
+    ctx.fillRect(0, 0, 96, 16);
+    ctx.fillStyle = '#7a8a70';
+    ctx.fillRect(8, 22, 80, 40);
+    ctx.strokeStyle = 'rgba(60, 50, 40, 0.55)';
+    ctx.lineWidth = 1;
+    for (let r = 0; r <= 5; r += 1) {
+      ctx.beginPath();
+      ctx.moveTo(8, 70 + r * 10);
+      ctx.lineTo(88, 70 + r * 10);
+      ctx.stroke();
+    }
+    for (let c = 0; c <= 7; c += 1) {
+      ctx.beginPath();
+      ctx.moveTo(8 + c * (80 / 7), 70);
+      ctx.lineTo(8 + c * (80 / 7), 120);
+      ctx.stroke();
+    }
+    const calendar = new Mesh(
+      resources.track(new PlaneGeometry(0.3, 0.4)),
+      resources.track(new MeshStandardMaterial({ map: resources.track(toTexture(el)), roughness: 0.9 })),
+    );
+    calendar.position.set(-HW + 0.006, 1.5, -0.95);
+    calendar.rotation.y = Math.PI / 2;
+    room.add(calendar);
   }
 
   // --- table, chairs, rug ------------------------------------------------
@@ -435,27 +612,29 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
     [0.0, 0.0], [0.1, 0.0], [0.118, 0.03], [0.122, 0.08], [0.11, 0.15],
     [0.08, 0.19], [0.05, 0.2], [0.05, 0.215], [0.012, 0.225], [0.0, 0.235],
   ].map(([r, y]) => new Vector2(r, y));
-  kettle.add(new Mesh(resources.track(new LatheGeometry(kettleProfile, 28)), mat.chrome));
-  const spout = new Mesh(resources.track(new CylinderGeometry(0.012, 0.024, 0.14, 12)), mat.chrome);
+  // Dark red enamel, not chrome: chrome on the bright tiles vanished once
+  // the colour drained, and the floor view ends on this kettle.
+  kettle.add(new Mesh(resources.track(new LatheGeometry(kettleProfile, 28)), mat.enamelRed));
+  const spout = new Mesh(resources.track(new CylinderGeometry(0.012, 0.024, 0.14, 12)), mat.enamelRed);
   spout.position.set(0.13, 0.12, 0);
   spout.rotation.z = -0.9;
   kettle.add(spout);
   const handle = new Mesh(resources.track(new TorusGeometry(0.075, 0.013, 8, 18, Math.PI)), mat.plastic);
   handle.position.set(0, 0.2, 0);
   kettle.add(handle);
-  const kettlePos = new Vector3(-1.1, WORKTOP, -HD + 0.42);
+  // On the hob, front right ring: a kettle left on the counter did not say
+  // "making tea", and the hob is where the floor view can be aimed at it.
+  const kettlePos = new Vector3(-cw / 2 + (cw / doors) * (OVEN_DOOR + 0.5) + 0.13, WORKTOP + 0.016, cz + 0.15);
   kettle.position.copy(kettlePos);
   kettle.rotation.y = 0.5;
   kettle.traverse((o) => { o.castShadow = true; });
   room.add(kettle);
 
-  const steam = moteField(resources, rng.stream('steam'), {
-    count: 110,
-    radius: 0.3,
-    color: 0xd8d2c8,
-    size: 0.024,
-  });
-  steam.points.position.set(kettlePos.x + 0.16, kettlePos.y + 0.36, kettlePos.z);
+  // Steam: a plume off the spout that rises, widens, curls and thins. The
+  // motes it replaced were too small to see, and a blind critic found no
+  // steam in a scene whose last caption is that the kettle is still going.
+  const steam = steamPlume(resources, rng.stream('steam'));
+  steam.points.position.set(kettlePos.x + 0.16, kettlePos.y + 0.17, kettlePos.z - 0.09);
   room.add(steam.points);
 
   // --- two cups. The second one is the whole characterisation ------------
@@ -479,7 +658,30 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
     return mug;
   };
   makeMug(-0.26, 0.66, 2.4);
-  const cupB = makeMug(0.46, 0.84, 0.5);
+  /*
+   * Hers: a different glaze, upside down on its saucer, as a cup sits that
+   * nobody drinks from — two identical cream mugs said nothing about whose
+   * the second one was, and a blind critic could not tell.
+   */
+  const cupB = new Group();
+  {
+    const saucer = new Mesh(resources.track(new CylinderGeometry(0.075, 0.06, 0.012, 28)), mat.hers);
+    saucer.position.y = 0.006;
+    cupB.add(saucer);
+    const upturned = new Group();
+    upturned.add(new Mesh(mugBody, mat.hers));
+    const h = new Mesh(mugHandle, mat.hers);
+    h.position.set(0.046, 0.045, 0);
+    h.rotation.z = -Math.PI / 2;
+    upturned.add(h);
+    upturned.rotation.x = Math.PI;
+    upturned.position.y = 0.012 + 0.09;
+    cupB.add(upturned);
+    cupB.position.set(0.46, TABLETOP, 0.84);
+    cupB.rotation.y = 0.5;
+    cupB.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
+    room.add(cupB);
+  }
 
   // --- the answering machine, with her message still on it ---------------
   // Read as a shape and a red dot. Nothing is written on it and it is never the
@@ -499,6 +701,31 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
   const led = new Mesh(resources.track(new SphereGeometry(0.02, 12, 8)), ledMaterial);
   led.position.set(machinePos.x + 0.07, machinePos.y + 0.06, machinePos.z + 0.08);
   room.add(led);
+  // A cassette window with two reels, and a red "1": one message. A black
+  // box with a dot did not read as an answering machine.
+  {
+    const tapeWindow = new Mesh(resources.track(rounded(0.09, 0.004, 0.05, 0.004)), mat.glassDark);
+    tapeWindow.position.set(-0.04, 0.057, 0.03);
+    machine.add(tapeWindow);
+    for (const rx of [-0.065, -0.015]) {
+      const reel = new Mesh(resources.track(new CylinderGeometry(0.012, 0.012, 0.004, 12)), mat.trim);
+      reel.position.set(rx, 0.06, 0.03);
+      machine.add(reel);
+    }
+    const { ctx, el } = canvas2d(32, 48);
+    ctx.fillStyle = '#1a0806';
+    ctx.fillRect(0, 0, 32, 48);
+    ctx.fillStyle = '#ff5a3a';
+    ctx.fillRect(14, 8, 6, 32);
+    ctx.fillRect(9, 10, 6, 6);
+    const display = new Mesh(
+      resources.track(new PlaneGeometry(0.03, 0.045)),
+      resources.track(new MeshBasicMaterial({ map: resources.track(toTexture(el)) })),
+    );
+    display.rotation.x = -Math.PI / 2;
+    display.position.set(0.04, 0.0565, 0.035);
+    machine.add(display);
+  }
   const ledGlow = volumetricGlow(resources, { radius: 0.08, color: 0xff5c3c, intensity: 0.9, softness: 2.2 });
   ledGlow.mesh.position.copy(led.position);
   room.add(ledGlow.mesh);
@@ -567,15 +794,16 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
 
   // Fill from the bulb in every direction the shade does not cover — no shadow,
   // so it costs nothing beyond the lighting itself.
-  const fill = new PointLight(0xffc78a, 2.2, 8, 2);
+  // Up from 2.2: the side walls sat in the dark and read as void.
+  const fill = new PointLight(0xffc78a, 3.6, 9, 2);
   fill.position.set(0.1, H + bulbY + 0.1, 0.75);
   room.add(fill);
 
   const counterLight = new PointLight(0xffb570, 1.1, 4.5, 2);
-  counterLight.position.set(-1.1, 1.3, -HD + 0.75);
+  counterLight.position.set(kettlePos.x, 1.3, -HD + 0.75);
   room.add(counterLight);
 
-  const bounce = new HemisphereLight(0x6d7f99, 0x4a3328, 0.65);
+  const bounce = new HemisphereLight(0x6d7f99, 0x4a3328, 0.9);
   room.add(bounce);
 
   // The moon, outside. Only the window lets it in.
@@ -705,6 +933,7 @@ export function buildKitchen(context: SceneContext, room: Group): KitchenSet {
     chair: new Vector3(0.98, 0.92, 0.75),
     drawing: new Vector3(drawingPos.x, drawingPos.y, drawingPos.z + 0.09),
     window: new Vector3(WIN.x, WIN.y, -HD + 0.18),
+    kettle: new Vector3(kettlePos.x, kettlePos.y + 0.16, kettlePos.z),
   };
 
   const regardGlow = volumetricGlow(resources, { radius: 0.34, color: 0xffd9a4, intensity: 0, softness: 2.5 });

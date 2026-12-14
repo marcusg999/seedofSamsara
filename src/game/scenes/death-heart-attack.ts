@@ -519,7 +519,11 @@ export const deathHeartAttackScene: SceneDefinition = {
     // --- state -------------------------------------------------------------
     const director = new Director(BEATS);
     const standingEye = 1.58;
-    const floorEye = 0.22;
+    // Head against the floor at the foot of the table, a little raised by the
+    // shoulder: low enough to be lying down, high enough that the kettle on
+    // the hob is inside the frame rather than above it (the look is the
+    // player's and is never re-aimed).
+    const floorEye = 0.36;
 
     context.rig.setMode('embodied');
     context.rig.position.set(0.25, standingEye, 2.35);
@@ -545,9 +549,37 @@ export const deathHeartAttackScene: SceneDefinition = {
     context.audio.drone(0.09, 44);
     context.audio.heartbeat(true, 62, 0.34);
 
+    /**
+     * Where he is standing, beat by beat: drifting in toward what the beat is
+     * about — the cups, then the drawing — instead of one wide shot held for
+     * two minutes, which a blind critic found static, with the drawing too
+     * small to read. Interpolated on the beat's own wall-clock `t`, never on
+     * accumulated deltas.
+     */
+    const STAND: Readonly<Record<string, readonly [number, number]>> = {
+      settle: [0.25, 1.95],
+      'the-room': [0.12, 1.75],
+      // Back, not in: the look is the player's and is never re-aimed, so
+      // stepping toward the table dropped both cups out of the bottom of the
+      // frame in the one beat that is about them.
+      // Far enough back that both cups fit a phone's narrow frame.
+      'second-cup': [0.15, 2.45],
+      // Left, so the drawing sits inside a phone's ±15 degrees.
+      'the-drawing': [-0.9, 1.4],
+    };
+    const standFrom = { x: 0.25, z: 1.95 };
+    const standTo = { x: 0.25, z: 1.95 };
+    const stand = { x: 0.25, z: 1.95 };
     director.onBeat((beat) => {
       if (beat.caption !== undefined) {
         context.captions.show(beat.caption, 6);
+      }
+      const target = STAND[beat.id];
+      if (target !== undefined) {
+        standFrom.x = stand.x;
+        standFrom.z = stand.z;
+        standTo.x = target[0];
+        standTo.z = target[1];
       }
     });
 
@@ -674,13 +706,27 @@ export const deathHeartAttackScene: SceneDefinition = {
         director.updateTo(elapsed);
         const { beat, t, index } = director.state;
         now = elapsed;
+        // The twinge: a small lurch and a closing of the frame over the first
+        // second and a half of its beat, long enough to survive a slow frame
+        // rate. A blind critic saw nothing happen at all.
+        const twinge = beat.id === 'first-twinge' ? Math.sin(Math.min(1, t * (10 / 1.5)) * Math.PI) : 0;
 
         bulbGlow.update(elapsed, context.camera);
         outside.update(elapsed, context.camera);
         ledGlow.update(elapsed, context.camera);
         regardGlow.update(elapsed, context.camera);
         steam.drift(delta, elapsed);
+        // The kettle comes to the boil over the first half minute and keeps
+        // going — it is still going in the last beat, after him.
+        // Thicker once he is down: from the floor the plume is what says the
+        // kettle is still going.
+        steam.setStrength(Math.min(1, 0.15 + elapsed / 30) * (1 + bodyDown * 0.8));
         kitchen.update(delta, elapsed);
+        {
+          const move = ease.inOut(Math.min(1, t * 1.25));
+          stand.x = standFrom.x + (standTo.x - standFrom.x) * move;
+          stand.z = standFrom.z + (standTo.z - standFrom.z) * move;
+        }
 
         // --- the questions, cued on the clock -----------------------------
         //
@@ -777,13 +823,24 @@ export const deathHeartAttackScene: SceneDefinition = {
                 ? 1
                 : 0;
 
-        grade.vignette = 0.38 + distress * 0.46;
+        // On the floor the frame opens a little again and his attention comes
+        // to rest on the kettle, a soft warm light in the drained room: in the
+        // full vignette it sat in the crushed top of the frame and a blind
+        // critic found the closing caption over a frame with no kettle in it.
+        const lying = beat.id === 'floor' ? ease.inOut(t) : beat.id === 'stillness' || beat.id === 'after' ? 1 : 0;
+        grade.vignette = 0.38 + distress * 0.46 + twinge * 0.3 - lying * 0.26;
+        if (lying > 0) {
+          regardGlow.mesh.position.copy(kitchen.anchors.kettle);
+          setU(regardGlow.material, 'uIntensity', lying * 0.75);
+        }
         grade.drain = WARM.drain + (COLD.drain - WARM.drain) * distress;
         grade.aberration = 0.0011 + distress * 0.0042;
         grade.distortion = 0.022 + distress * 0.05;
         grade.grain = WARM.grain + distress * 0.1;
-        grade.exposure = 1.35 - distress * 0.4;
-        context.post.setBloom(WARM.bloom + distress * 0.5, 0.55, 0.42 - distress * 0.22);
+        grade.exposure = 1.35 - distress * 0.4 - lying * 0.12;
+        // Less bloom on the floor: at full strength it blew out the counter
+        // the floor view ends on, kettle and steam with it.
+        context.post.setBloom(WARM.bloom + distress * 0.5 - lying * 0.42, 0.55, 0.42 - distress * 0.22 + lying * 0.15);
 
         // The air loses its high end: sound dropping out, not fading down.
         context.audio.room(0.3 - distress * 0.16, 1400 - distress * 1180);
@@ -817,12 +874,18 @@ export const deathHeartAttackScene: SceneDefinition = {
         } else if (beat.id === 'floor' || beat.id === 'stillness' || beat.id === 'after') {
           bodyDown = 1;
         }
+        // He goes down to the same place on the floor wherever he was
+        // standing: right of the table, facing the hob, so the kettle and its
+        // steam are in the floor view on a phone as well. A blind critic found
+        // "The kettle is still going" captioned over a frame with no kettle in
+        // it. The roll is held to twenty degrees for the same reason: at
+        // thirty-five it swung the kettle out of a narrow frame.
         context.rig.position.set(
-          0.25 + bodyDown * 0.1,
-          standingEye + (floorEye - standingEye) * bodyDown,
-          1.95 - bodyDown * 0.55,
+          stand.x + (1.75 - stand.x) * bodyDown,
+          standingEye + (floorEye - standingEye) * bodyDown - twinge * 0.07,
+          stand.z + (1.9 - stand.z) * bodyDown,
         );
-        context.rig.setRoll(bodyDown * 0.62);
+        context.rig.setRoll(bodyDown * 0.36 + twinge * 0.06);
         context.rig.setSway(1 - bodyDown * 0.85);
 
         // The vertical smear is the one overtly unreal effect, and it is spent

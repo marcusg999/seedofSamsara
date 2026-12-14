@@ -1,11 +1,12 @@
-import { Group, PlaneGeometry, Mesh, MeshBasicMaterial, OctahedronGeometry, ShaderMaterial, TorusGeometry, AdditiveBlending, Color } from 'three';
+import { Group, PlaneGeometry, Mesh, MeshBasicMaterial, ShaderMaterial, TorusGeometry, AdditiveBlending, Color, Vector3 } from 'three';
 import type { SceneContext, SceneDefinition, SceneInstance } from '../scene';
 import { Director, ease, type Beat } from '../systems/director';
 import { airShell, moteField, radianceShell, volumetricGlow } from '../systems/forms';
 import { NOISE, setU } from '../systems/glsl';
 import { RELEASE_SECONDS, ThresholdPrompt } from './threshold-early';
 import { exitOffers } from '../systems/exit-offers';
-import { lightRibs, lightStreams, radiantCore } from '../systems/radiance';
+import { celestialRose, lightRibs, lightStreams, radiantCore } from '../systems/radiance';
+import { gathering, type CarriedLight } from '../systems/gathering';
 import {
   crossRiver,
   loadIncarnation,
@@ -292,11 +293,13 @@ export const rebirthScene: SceneDefinition = {
     radiance.setIntensity(0.26);
     scene.add(radiance.mesh);
 
-    // The door, at the far end of the passage: a narrowing of light. Nothing on
-    // the other side is shown, because nothing on the other side is remembered.
-    const door = volumetricGlow(resources, { radius: 2.6, color: 0xfff2e0, intensity: 1.4, softness: 1.7 });
-    door.mesh.position.set(0, 1.5, -40);
-    scene.add(door.mesh);
+    // The life ends here: what persists is written down, and the soul is reset.
+    // Done once, on scene creation, so the state is settled before the player
+    // reads it off the panel below — and before the picture is built from it.
+    const previous = loadIncarnation();
+    const carried: Incarnation = crossRiver(previous, soul, 'death.heart-attack');
+    saveIncarnation(carried);
+    const hasMark = carried.birthmark !== undefined;
 
     const motes = moteField(resources, context.rng.stream('rebirth'), {
       count: 900,
@@ -309,72 +312,127 @@ export const rebirthScene: SceneDefinition = {
     /**
      * The soul, as what the game is named for: a seed of light, small and very
      * bright, the same radiant the Threshold was made of, seen now from the
-     * other side. Everything this scene says, it says to the seed.
+     * other side. It starts alone, low in the view, with no door anywhere: a
+     * blind critic saw the seed sitting inside the door ring from the first
+     * frame and read soul and door as one object. The door, when it comes, is
+     * high and far, so the two are never on the same line of sight until the
+     * seed has travelled to it.
      */
-    const SEED_AT = { x: 0, y: 1.45, z: -4.2 };
-    const seed = radiantCore(resources, { radius: 1.5, color: 0xfff0dc, accent: 0xffb8a8, seed: 7.7 });
-    seed.mesh.position.set(SEED_AT.x, SEED_AT.y, SEED_AT.z);
+    const SEED_AT = new Vector3(0, 0.7, -3);
+    const seed = radiantCore(resources, { radius: 1.05, color: 0xfff0dc, accent: 0xffb8a8, seed: 7.7 });
+    seed.mesh.position.copy(SEED_AT);
     scene.add(seed.mesh);
 
     /**
-     * The passage it goes into: ribs of warm light, rose near and gold far, in
-     * time with a slow heartbeat that is not its own. The Threshold's passage
-     * ran toward the light; this one runs toward a body.
+     * The door, far off down a passage that is not there yet. It opens during
+     * the mark's beat, small and distant, and the seed travels to it in the
+     * last. Its face is a turning rose of petals rather than an empty ring.
      */
-    const passage = lightRibs(resources, { count: 44, start: -5.5, length: 34, radius: 2.4, near: 0x9a3a4e, far: 0xffd6ae });
-    scene.add(passage.mesh);
-    const current = lightStreams(resources, context.rng.stream('rebirth-current'), {
-      strands: 5, perStrand: 50, start: -3, length: 36, radius: 1.6, color: 0xffd8b8, accent: 0xff9a9a,
-    });
-    scene.add(current.points);
-
-    // The door itself: a ring of warm light at the mouth of the passage that the
-    // seed goes through. Without it the passage was a few faint rings and a
-    // blind critic saw no door at all.
+    const DOOR_Z = -24;
+    const DOOR_Y = 2.9;
+    const door = volumetricGlow(resources, { radius: 2.6, color: 0xfff2e0, intensity: 0, softness: 1.7 });
+    door.mesh.position.set(0, DOOR_Y, DOOR_Z - 1.5);
+    scene.add(door.mesh);
     const doorRing = new Mesh(
-      resources.track(new TorusGeometry(2.1, 0.07, 10, 96)),
-      resources.track(new MeshBasicMaterial({ color: 0xffd2a8, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false })),
+      resources.track(new TorusGeometry(2.4, 0.11, 10, 96)),
+      resources.track(new MeshBasicMaterial({ color: 0xffd2a8, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false })),
     );
-    doorRing.position.set(0, 1.45, -13.5);
+    doorRing.position.set(0, DOOR_Y, DOOR_Z);
     scene.add(doorRing);
-    const doorHalo = volumetricGlow(resources, { radius: 3.4, color: 0xffb89a, intensity: 0.5, softness: 2.4 });
-    doorHalo.mesh.position.set(0, 1.45, -13.6);
+    const doorHalo = volumetricGlow(resources, { radius: 3.8, color: 0xffb89a, intensity: 0, softness: 2.4 });
+    doorHalo.mesh.position.set(0, DOOR_Y, DOOR_Z - 0.1);
     scene.add(doorHalo.mesh);
-    // The life ends here: what persists is written down, and the soul is reset.
-    // Done once, on scene creation, so the state is settled before the player
-    // reads it off the panel below.
-    const previous = loadIncarnation();
-    const carried: Incarnation = crossRiver(previous, soul, 'death.heart-attack');
-    saveIncarnation(carried);
+    const doorRose = celestialRose(resources, context.rng.stream('rebirth-rose'), {
+      tiers: 4, color: 0xffe6c8, accent: 0xff9ab8, deep: 3,
+    });
+    doorRose.mesh.position.set(0, DOOR_Y, DOOR_Z - 0.3);
+    doorRose.mesh.scale.setScalar(0.1);
+    doorRose.setIntensity(0);
+    scene.add(doorRose.mesh);
 
     /**
-     * What carries, gathering in: one orb of light for each line of wisdom the
-     * soul keeps and one shard for each memory. They orbit the seed and spiral
-     * into it over the first beat — the life's own record becoming part of
-     * what goes on. Read off the incarnation just written, so the picture and
-     * the panel below say the same thing.
+     * The passage between them: ribs of warm light, rose near and gold far, in
+     * time with a slow heartbeat that is not its own, and a current running
+     * from the seed to the door. Both come up with the door.
      */
-    const gathered: { glow: ReturnType<typeof volumetricGlow>; angle: number; radius: number; height: number; speed: number }[] = [];
-    const orbRng = context.rng.stream('rebirth-orbs');
-    const lines = Math.max(1, carried.wisdom.length);
-    for (let index = 0; index < lines; index += 1) {
-      const glow = volumetricGlow(resources, { radius: 0.5, color: 0xffd98a, intensity: 1.1, softness: 2.0 });
-      scene.add(glow.mesh);
-      gathered.push({ glow, angle: (index / lines) * Math.PI * 2, radius: orbRng.range(1.8, 2.6), height: orbRng.range(-0.6, 0.7), speed: orbRng.range(0.35, 0.6) });
-    }
-    const shardGeometry = resources.track(new OctahedronGeometry(0.2, 0));
-    const shardMaterial = resources.track(new MeshBasicMaterial({ color: 0xc9b4ff, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
-    const shards = carried.memories.slice(0, 9).map((_, index, all) => {
-      const mesh = new Mesh(shardGeometry, shardMaterial);
-      scene.add(mesh);
-      return { mesh, angle: (index / Math.max(1, all.length)) * Math.PI * 2 + 0.4, radius: orbRng.range(1.4, 2.0), height: orbRng.range(-0.8, 0.8) };
+    const passage = lightRibs(resources, { count: 30, start: -5, length: DOOR_Z * -1 - 5, radius: 2.4, near: 0x9a3a4e, far: 0xffd6ae });
+    scene.add(passage.mesh);
+    const current = lightStreams(resources, context.rng.stream('rebirth-current'), {
+      strands: 5, perStrand: 40, start: -3, length: -DOOR_Z - 3, radius: 1.6, color: 0xffd8b8, accent: 0xff9a9a,
     });
+    scene.add(current.points);
+    // Both are built along -Z from the origin; tilt them so they run from the
+    // seed up to the door.
+    const rise = Math.atan2(DOOR_Y - SEED_AT.y, SEED_AT.z - DOOR_Z);
+    for (const object of [passage.mesh, current.points]) {
+      object.rotation.x = rise;
+      object.position.y = SEED_AT.y + SEED_AT.z * Math.sin(rise);
+    }
 
-    // The mark: if the life left one, it surfaces on the seed during its beat.
-    const mark = volumetricGlow(resources, { radius: 0.3, color: 0xff7a5a, intensity: 0, softness: 2.0 });
-    mark.mesh.position.set(SEED_AT.x + 0.32, SEED_AT.y + 0.18, SEED_AT.z + 0.4);
-    scene.add(mark.mesh);
-    const hasMark = carried.birthmark !== undefined;
+    /**
+     * What carries, coming home: one light for each thing, each its own colour
+     * — amber for what was chosen at the market, gold for wisdom, violet for
+     * memories, pale for the plain fact of having been here, which every life
+     * carries — waiting round the edge of the view and coming in one at a
+     * time. The mark comes last, on its own beat. Read off the incarnation
+     * just written, so the picture and the panel say the same thing.
+     *
+     * Placed from the live camera, inside the frustum at any aspect: a phone
+     * held upright shows about fifteen degrees either side (CLAUDE.md §
+     * Gotchas), and a fixed spread put a light half off a phone's edge. The
+     * top of the ellipse is left empty, where the panel sits.
+     */
+    // The rig drifts to z 1.4 below; measured from there, or the lights sat
+    // on the bottom edge of the frame.
+    const waitDepth = 1.4 - (SEED_AT.z + 0.6);
+    const halfH = Math.tan((context.camera.fov * Math.PI) / 360) * waitDepth;
+    const halfW = halfH * context.camera.aspect;
+    const rx = Math.min(0.74 * halfW, halfH * 1.05);
+    const ry = 0.52 * halfH;
+    const centreY = 1.5 - 0.22 * halfH;
+    const kinds: { color: number; size: number }[] = [{ color: 0xf4ecff, size: 0.3 }];
+    for (let k = 0; k < carried.opening.items.length; k += 1) {
+      kinds.push({ color: 0xffa860, size: 0.32 });
+    }
+    for (let k = 0; k < carried.wisdom.length; k += 1) {
+      kinds.push({ color: 0xffe08a, size: 0.36 });
+    }
+    for (let k = 0; k < Math.min(6, carried.memories.length); k += 1) {
+      kinds.push({ color: 0xb89cff, size: 0.27 });
+    }
+    const gatherKinds = kinds.slice(0, 12);
+    const n = gatherKinds.length;
+    const gap = n > 1 ? Math.min(2.4, 10 / (n - 1)) : 0;
+    const lights: CarriedLight[] = gatherKinds.map((kind, index) => {
+      const angle = ((160 + ((index + 0.5) / n) * 220) * Math.PI) / 180;
+      return {
+        color: kind.color,
+        size: kind.size,
+        from: new Vector3(Math.cos(angle) * rx, centreY + Math.sin(angle) * ry, SEED_AT.z + 0.6),
+        leaveAt: 3 + index * gap,
+        orbitRadius: 0.62 + (index % 3) * 0.1,
+        orbitAngle: (index / n) * Math.PI * 2,
+        orbitSpeed: 0.5 + (index % 2) * 0.2,
+      };
+    });
+    if (hasMark) {
+      // The mark: from below, on its own beat, and it settles on the seed
+      // rather than circling it — the one specific the river did not take.
+      lights.push({
+        color: 0xff5a3c,
+        size: 0.34,
+        from: new Vector3(-rx * 0.25, centreY - ry * 1.05, SEED_AT.z + 0.6),
+        leaveAt: Infinity,
+        orbitRadius: 0.36,
+        orbitAngle: 0.6,
+        orbitSpeed: 0,
+      });
+    }
+    const homecoming = gathering(resources, lights);
+    scene.add(homecoming.group);
+    const scratch = new Vector3();
+    // Just through the door: where the seed ends up.
+    const doorPoint = new Vector3(0, DOOR_Y, DOOR_Z - 0.6);
 
     const panel = document.createElement('div');
     // Compact, at the foot of the frame: it used to cover the whole scene, and
@@ -389,9 +447,23 @@ export const rebirthScene: SceneDefinition = {
 
     const kept = document.createElement('ul');
     kept.className = 'market__manifest';
-    for (const line of carried.wisdom) {
+    // The newest three lines of wisdom, and one whole sentence for the rest.
+    // Wisdom accumulates across lives, and listing all of it ran the panel
+    // past its edge by the second life: a line cut off mid-sentence on a
+    // phone, and the button that leaves the scene pushed out of sight.
+    const SHOWN_WISDOM = 3;
+    const earlier = Math.max(0, carried.wisdom.length - SHOWN_WISDOM);
+    for (const line of carried.wisdom.slice(earlier)) {
       const row = document.createElement('li');
       row.textContent = line;
+      kept.append(row);
+    }
+    if (earlier > 0) {
+      const row = document.createElement('li');
+      row.className = 'market__manifest-more';
+      row.textContent = earlier === 1
+        ? 'And one more thing, kept from before.'
+        : `And ${String(earlier)} more things, kept from before.`;
       kept.append(row);
     }
     if (carried.birthmark !== undefined) {
@@ -409,7 +481,9 @@ export const rebirthScene: SceneDefinition = {
     note.className = 'market__verdict';
     note.textContent = carried.opening.items.length > 0
       ? `The ${String(carried.opening.items.length)} things you chose are the conditions you wake into. Their names are already going.`
-      : 'You chose nothing, so nothing goes with you but the fact of having been here.';
+      : hasMark
+        ? 'You chose nothing. Only the mark goes with you, and the fact of having been here.'
+        : 'You chose nothing, so nothing goes with you but the fact of having been here.';
 
     // This panel is this scene's own, not a `ThresholdPrompt` or an `Overlay`,
     // so it registers its own offer (`systems/exit-offers.ts`).
@@ -439,9 +513,20 @@ export const rebirthScene: SceneDefinition = {
     });
 
     const director = new Director(REBIRTH_BEATS);
+    let hurried = false;
     director.onBeat((beat) => {
       if (beat.caption !== undefined) {
         context.captions.show(beat.caption, 8);
+      } else if (beat.id === 'what-carries') {
+        context.captions.show('What you carry comes to you.', 8);
+      } else if (beat.id === 'the-mark' && hasMark) {
+        context.captions.show('And the mark. The river does not take that.', 8);
+      }
+      // Anything still waiting when its beat is over comes in now, one after
+      // another, so a skipped beat never leaves a light behind; the mark sets
+      // off when its own beat begins.
+      if (beat.id !== 'what-carries') {
+        hurried = true;
       }
     });
 
@@ -473,63 +558,75 @@ export const rebirthScene: SceneDefinition = {
       update(delta, elapsed) {
         director.updateTo(elapsed);
         const { beat, t } = director.state;
+        if (hurried) {
+          hurried = false;
+          homecoming.hurry(elapsed + 0.4);
+        }
 
         setU(air.material, 'uTime', elapsed);
         radiance.update(elapsed);
         motes.drift(delta, elapsed);
-        door.update(elapsed, context.camera);
-        seed.update(elapsed, context.camera);
-        passage.update(elapsed);
-        current.update(elapsed);
-        mark.update(elapsed, context.camera);
 
-        // What carries gathers in over the first beat and has gone into the
-        // seed by its end.
-        const gather = beat.id === 'what-carries' ? ease.inOut(t) : 1;
-        // The mark comes up during its beat, and stays.
-        const marked = !hasMark ? 0 : beat.id === 'the-mark' ? ease.out(t) : beat.id === 'what-carries' ? 0 : 1;
-        // Into the passage over the last beat.
+        // The door comes up over the mark's beat; the seed goes into it over
+        // the last.
+        const reveal = beat.id === 'what-carries' ? 0 : beat.id === 'the-mark' ? ease.inOut(Math.min(1, t * 1.6)) : 1;
         const into = beat.id === 'the-door' ? ease.inOut(t) : beat.id === 'wait' ? 1 : 0;
 
-        const seedZ = SEED_AT.z - into * 10;
-        seed.mesh.position.z = seedZ;
-        seed.setIntensity(1 + gather * 0.25 + Math.sin(elapsed * 1.15) * 0.06);
-        // Condensing as what it carries settles into it: smaller, denser, a seed.
-        seed.mesh.scale.setScalar(1 - marked * 0.25 - into * 0.15 - (hasMark ? 0 : (beat.id === 'what-carries' ? 0 : 0.25)));
-        doorHalo.update(elapsed, context.camera);
-        setU(doorHalo.material, 'uIntensity', 0.5 + into * 1.2);
-        doorRing.scale.setScalar(1 + into * 0.15 + Math.sin(elapsed * (72 / 60) * Math.PI * 2) * 0.02);
-        seed.setReach(0.35 + gather * 0.25);
-        for (const orb of gathered) {
-          const r = orb.radius * (1 - gather);
-          const a = orb.angle + elapsed * orb.speed;
-          orb.glow.mesh.position.set(SEED_AT.x + Math.cos(a) * r, SEED_AT.y + orb.height * (1 - gather), seedZ + Math.sin(a) * r);
-          orb.glow.update(elapsed, context.camera);
-          setU(orb.glow.material, 'uIntensity', 0.9 * (1 - gather * 0.92));
-        }
-        for (const shard of shards) {
-          const r = shard.radius * (1 - gather);
-          const a = shard.angle - elapsed * 0.5;
-          shard.mesh.position.set(SEED_AT.x + Math.cos(a) * r, SEED_AT.y + shard.height * (1 - gather), seedZ + Math.sin(a) * r);
-          shard.mesh.rotation.set(elapsed * 0.7, elapsed * 0.9, 0);
-          shard.mesh.scale.setScalar(Math.max(0.05, 1 - gather * 0.95));
-        }
-        mark.mesh.position.z = seedZ + 0.4;
-        setU(mark.material, 'uIntensity', marked * 1.1);
+        // Gathering: the seed grows a little brighter and larger with each
+        // thing that reaches it, and flares as each one lands.
+        const total = Math.max(1, lights.length);
+        const filled = homecoming.state.arrived / total;
+        const seedPosition = scratch.lerpVectors(SEED_AT, doorPoint, into);
+        seed.mesh.position.copy(seedPosition);
+        const seedScale = (0.72 + filled * 0.26) * (1 - into * 0.2);
+        seed.mesh.scale.setScalar(seedScale);
+        const pulse = homecoming.update(elapsed, context.camera, seedPosition, seedScale);
+        seed.setIntensity(0.95 + filled * 0.3 + pulse * 0.7 + Math.sin(elapsed * 1.15) * 0.05);
+        // Short rays: long blades read as a stock lens flare to a blind critic.
+        seed.setReach(0.16 + filled * 0.12 + pulse * 0.18);
+        seed.update(elapsed, context.camera);
 
-        // A heartbeat that is not his, slow, arriving with the mark and loudest
-        // in the passage. The ribs pulse with it.
-        const heartOn = beat.id !== 'what-carries';
-        context.audio.heartbeat(heartOn, 72, 0.18 + into * 0.24);
+        // A heartbeat that is not its own, slow, arriving with the door and
+        // loudest in the passage. The ribs and the door pulse with it.
+        context.audio.heartbeat(reveal > 0, 72, 0.18 + into * 0.24);
         const beatPhase = (elapsed * (72 / 60)) % 1;
         const throb = Math.pow(1 - beatPhase, 5);
-        passage.set({ flow: 0.6 + into * 1.4, intensity: (0.7 + into * 0.6) * (0.85 + throb * 0.3), open: into });
-        current.set({ speed: 0.02 + into * 0.05, intensity: 0.3 + into * 0.6 });
+        passage.set({ flow: 0.6 + into * 1.4, intensity: reveal * (0.55 + into * 0.6) * (0.85 + throb * 0.3), open: into });
+        current.set({ speed: 0.02 + into * 0.05, intensity: reveal * (0.25 + into * 0.6) });
+        passage.update(elapsed);
+        current.update(elapsed);
 
-        context.rig.target.set(0, 1.5, 1.4 - into * 9.5);
-        setU(door.material, 'uIntensity', 1.0 + into * 1.4);
+        const ringMaterial = doorRing.material;
+        ringMaterial.opacity = 0.9 * reveal;
+        doorRing.scale.setScalar((0.3 + reveal * 0.7) * (1 + throb * 0.03));
+        doorRing.rotation.z = elapsed * 0.05;
+        doorRose.setOpen(0.3 + reveal * 0.4 + into * 0.4);
+        doorRose.setIntensity(reveal * (0.45 + into * 0.3) * (0.9 + throb * 0.2));
+        doorRose.mesh.rotation.z = -elapsed * 0.08;
+        doorRose.update(elapsed);
+        door.update(elapsed, context.camera);
+        setU(door.material, 'uIntensity', reveal * (1.1 + into * 1.4));
+        doorHalo.update(elapsed, context.camera);
+        setU(doorHalo.material, 'uIntensity', reveal * (0.6 + into * 1.0));
+
+        // In the passage the panel folds down to its button, so the white-out
+        // reaches the top of the frame: its backing cut the climax off flat.
+        panel.classList.toggle('market--passing', into > 0);
+        // And the white warms toward the colour of the inside of a body.
+        grade.washColor = [1, 0.97 - into * 0.1, 0.92 - into * 0.14];
+
+        // The view follows the seed down the passage and through the door.
+        context.rig.target.set(0, 1.5 + (DOOR_Y - 1.5) * into, 1.4 + (DOOR_Z + 5.5 - 1.4) * into);
         grade.washAmount = 0.025 + into * 0.05;
-        radiance.setIntensity(0.22 + gather * 0.06);
+        radiance.setIntensity(0.22 + filled * 0.06);
+      },
+      probe() {
+        return {
+          waiting: homecoming.state.waiting,
+          travelling: homecoming.state.travelling,
+          arrived: homecoming.state.arrived,
+          lights: lights.length,
+        };
       },
       beat() {
         const state = director.state;
